@@ -1,9 +1,8 @@
 name: Android
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Disabled automatic triggers (push/pull_request); run manually via Actions tab if needed
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
