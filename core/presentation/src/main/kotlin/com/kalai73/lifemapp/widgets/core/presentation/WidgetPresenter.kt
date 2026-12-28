@@ -728,11 +728,23 @@ object WidgetPresenter {
         }
     }
 
+    private val REMINDERS_NAMES = listOf("reminders", "recordatorios", "erinnerungen")
+    private val HTML_TAG = Regex("<[^>]*>")
+    private val IMG_TAG = Regex("<img\\b", RegexOption.IGNORE_CASE)
+
+    private fun hasVisibleContent(html: String?): Boolean =
+        !html.isNullOrBlank() && (IMG_TAG.containsMatchIn(html) || html.replace(HTML_TAG, "").replace("&nbsp;", " ").isNotBlank())
+
+    internal fun isRemindersTopic(domainPosition: Int, topicName: String?): Boolean =
+        domainPosition == 1 && topicName != null && REMINDERS_NAMES.any { topicName.lowercase().contains(it) }
+
     internal fun integrity(i: Integrity, key: String?, activeTag: String? = null): IntegrityUi {
         fun text(plain: String?, encrypted: String?): String? =
             if (encrypted != null) key?.let { EncryptedField.decrypt(encrypted, it) } else plain
         val rating = if (i.encryptedRating != null) key?.let { EncryptedField.decrypt(i.encryptedRating, it) }?.toDoubleOrNull()
         else i.rating
+        val decryptedNames = i.topics.map { text(it.name, it.encryptedName) }
+        val nameMatchedReminders = decryptedNames.any { isRemindersTopic(i.position, it) }
         return IntegrityUi(
             domainId = i.domainId,
             position = i.position,
@@ -740,24 +752,26 @@ object WidgetPresenter {
             infoBox = text(i.infoBox, i.encryptedInfoBox)?.takeIf { it.isNotBlank() },
             rating = rating?.roundToInt()?.coerceIn(0, 10),
             topics = i.topics.mapIndexedNotNull { index, t ->
-                if (activeTag != null && !t.reminders && !ItemTags.isTopicVisibleForTag(t.tags, t.items, TopicItem::tags, activeTag)) {
+                val topicName = decryptedNames[index]
+                val isReminders = if (nameMatchedReminders) isRemindersTopic(i.position, topicName) else t.reminders
+                if (activeTag != null && !isReminders && !ItemTags.isTopicVisibleForTag(t.tags, t.items, TopicItem::tags, activeTag)) {
                     return@mapIndexedNotNull null
                 }
                 val visibleItems = if (activeTag == null) t.items else ItemTags.filterItemsByTag(t.tags, t.items, TopicItem::tags, activeTag)
                 TopicUi(
                     id = t.id,
                     number = index + 1,
-                    name = text(t.name, t.encryptedName),
-                    reminders = t.reminders,
-                    collapsed = t.collapsed && !t.reminders,
+                    name = topicName,
+                    reminders = isReminders,
+                    collapsed = t.collapsed && !isReminders,
                     count = if (activeTag != null) visibleItems.size else maxOf(t.count, t.items.size),
                     items = visibleItems.map { item ->
-                        val content = text(item.content, item.encryptedContent)?.takeIf { it.isNotBlank() }
+                        val content = if (item.isImage) null else text(item.content, item.encryptedContent)?.takeIf(::hasVisibleContent)
                         TopicItemUi(
                             item.id, text(item.name, item.encryptedName), item.warning, item.isImage,
                             content = content,
                             collapsed = item.collapsed,
-                            hasContent = content != null || (!item.isImage && !item.encryptedContent.isNullOrBlank()),
+                            hasContent = content != null || (!item.isImage && !item.encryptedContent.isNullOrBlank() && key == null),
                             tags = ItemTags.itemTags(item.tags),
                         )
                     },

@@ -417,6 +417,59 @@ class WidgetPresenterTest {
     }
 
     @Test
+    fun `encrypted or localized Reminders topic in Integrity is detected and never collapsed`() {
+        val key = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() })
+        fun enc(text: String) = Aes.encrypt(text, key).let { """{"encrypted":"${it.encrypted}","iv":"${it.iv}","tag":"${it.tag}"}""" }
+        val integrity = Integrity(
+            domainId = "d1",
+            position = 1,
+            name = "Integrity",
+            topics = listOf(
+                Topic(
+                    "s1", encryptedName = enc("Erinnerungen"), reminders = false, collapsed = true, count = 1,
+                    items = listOf(TopicItem("i1", name = "Photo", isImage = true, collapsed = true)),
+                ),
+                Topic("s2", encryptedName = enc("Topic 1"), reminders = false, collapsed = true, count = 1, items = listOf(TopicItem("i2", name = "Note"))),
+            ),
+        )
+        val state = CachedState(snapshot = Snapshot(settings = SnapshotSettings(encryptionEnabled = true), integrity = integrity))
+
+        val unlocked = WidgetPresenter.present(state, AuthState.SIGNED_IN, key, now, madrid).integrity!!
+        assertEquals(listOf(true, false), unlocked.topics.map { it.reminders })
+        assertEquals(listOf(false, true), unlocked.topics.map { it.collapsed })
+        // Subsubdomains keep their own collapsed state so they remain expandable/collapsible
+        assertTrue(unlocked.topics[0].items[0].collapsed)
+    }
+
+    @Test
+    fun `empty html content does not mark a text item as expandable`() {
+        val integrity = Integrity(
+            domainId = "d1",
+            position = 1,
+            name = "Integrity",
+            topics = listOf(
+                Topic(
+                    "s1", name = "Topic", count = 3,
+                    items = listOf(
+                        TopicItem("i1", name = "Empty", content = "<p></p>", collapsed = true),
+                        TopicItem("i2", name = "HasText", content = "<p>Hello</p>", collapsed = false),
+                        TopicItem("i3", name = "Image", isImage = true, content = "[IMG:https://example.com/a.png]", collapsed = true),
+                    ),
+                ),
+            ),
+        )
+        val ui = WidgetPresenter.present(CachedState(snapshot = Snapshot(integrity = integrity)), AuthState.SIGNED_IN, null, now, madrid).integrity!!
+        val items = ui.topics[0].items
+        assertFalse(items[0].hasContent)
+        assertNull(items[0].content)
+        assertTrue(items[1].hasContent)
+        assertEquals("<p>Hello</p>", items[1].content)
+        assertFalse(items[1].collapsed)
+        assertFalse(items[2].hasContent)
+        assertTrue(items[2].isImage)
+    }
+
+    @Test
     fun `the other Today domains are presented in order`() {
         val serenity = Integrity(
             domainId = "d2", position = 2, name = "SERENITY", rating = 6.0,

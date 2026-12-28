@@ -63,19 +63,20 @@ internal val FLOATING_BARS_CLEARANCE: Dp = 112.dp
 
 /**
  * The web's bottom floating bars (main-layout.tsx), stacked and centered: the actions pill (navigation overlay,
- * search, settings | voice, reminder) over the page pill (TODAY, MONTHLY, and BUSINESS when the user has it).
+ * quick panels, search | voice, reminder, reload) over the page pill (TODAY, MONTHLY, and BUSINESS when the user has it).
  */
 @Composable
 internal fun BoxScope.DashboardFloatingBars(
     activeTab: DashboardTab,
     onSelectTab: (DashboardTab) -> Unit,
-    /** BUSINESS (BUSINESS MAPP): shown when the user has business domains, or is an admin who can set them up */
+    /** BUSINESS (BUSINESS MAPP): shown when eligible and enabled */
     showBusiness: Boolean,
     navOpen: Boolean,
     onToggleNav: () -> Unit,
+    quickPanelsOpen: Boolean = false,
+    onToggleQuickPanels: () -> Unit = {},
     searchOpen: Boolean,
     onSearch: () -> Unit,
-    onOpenSettings: () -> Unit,
     /** Reload, right of the reminder button: a spinner while syncing, red after a failed sync */
     syncing: Boolean,
     syncError: Boolean,
@@ -97,9 +98,10 @@ internal fun BoxScope.DashboardFloatingBars(
         ) {
             val nav = stringResource(R.string.today_nav)
             BarButton(if (navOpen) LucideIcons.CLOSE else LucideIcons.NAVIGATION, nav, active = navOpen, onClick = onToggleNav)
+            val panelsLabel = stringResource(R.string.quick_panels_open)
+            BarButton(if (quickPanelsOpen) LucideIcons.CLOSE else LucideIcons.PANEL, panelsLabel, active = quickPanelsOpen, onClick = onToggleQuickPanels)
             val search = stringResource(R.string.search_open)
             BarButton(if (searchOpen) LucideIcons.CLOSE else LucideIcons.SEARCH, search, active = searchOpen, onClick = onSearch)
-            BarButton(LucideIcons.SETTINGS, stringResource(R.string.settings_open), onClick = onOpenSettings)
             Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 20.dp).background(t.line))
             // Voice and reminder: the widgets' VoiceInputActivity, as the Integrity card's Reception does
             BarButton(LucideIcons.MIC, stringResource(R.string.today_voice), tint = t.ink) {
@@ -135,6 +137,74 @@ internal fun BoxScope.DashboardFloatingBars(
 
 private val Amber600 = Color(0xFFD97706)
 private val Amber400 = Color(0xFFFBBF24)
+
+/**
+ * Grouped Quick Panels overlay (370ceca3 / 62d8d580): Workspace (Editor, Feeds, Links),
+ * Trackers (Journal, Health, Alerts, Budget [web], plus Coach for admins), and Utilities (Settings).
+ */
+@Composable
+internal fun BoxScope.QuickPanelsOverlay(
+    isAdmin: Boolean,
+    onOpenPanel: (com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode) -> Unit,
+    onOpenBudgetWeb: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val t = LocalTok.current
+    Box(
+        Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f))
+            .clickable(onClick = onDismiss),
+    )
+    Column(
+        Modifier.align(Alignment.BottomCenter)
+            .padding(bottom = FLOATING_BARS_CLEARANCE, start = 16.dp, end = 16.dp)
+            .fillMaxWidth()
+            .pill(t)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(t.s(stringResource(R.string.quick_panels_workspace)), style = t.caption(10.sp, t.dim))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(Modifier.weight(1f), LucideIcons.CONTENT, stringResource(R.string.panel_editor)) {
+                onDismiss(); onOpenPanel(com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode.EDITOR)
+            }
+            ActionButton(Modifier.weight(1f), LucideIcons.RSS, stringResource(R.string.today_feeds)) {
+                onDismiss(); onOpenPanel(com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode.FEEDS)
+            }
+            ActionButton(Modifier.weight(1f), LucideIcons.LINK_2, stringResource(R.string.today_links)) {
+                onDismiss(); onOpenPanel(com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode.LINKS)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(t.line.copy(alpha = 0.6f)))
+        Text(t.s(stringResource(R.string.quick_panels_trackers)), style = t.caption(10.sp, t.dim))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(Modifier.weight(1f), LucideIcons.JOURNAL, stringResource(R.string.panel_journal)) {
+                onDismiss(); onOpenPanel(com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode.JOURNAL)
+            }
+            ActionButton(Modifier.weight(1f), LucideIcons.HEART, stringResource(R.string.panel_health)) {
+                onDismiss(); onOpenPanel(com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode.HEALTH)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(Modifier.weight(1f), LucideIcons.ALERTS, stringResource(R.string.panel_alerts)) {
+                onDismiss(); onOpenPanel(com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode.ALERTS)
+            }
+            ActionButton(Modifier.weight(1f), LucideIcons.BUDGET, stringResource(R.string.today_budget)) {
+                onDismiss(); onOpenBudgetWeb()
+            }
+        }
+        if (isAdmin) {
+            ActionButton(Modifier.fillMaxWidth(), LucideIcons.MESSAGE_SQUARE, stringResource(R.string.coach_title)) {
+                onDismiss(); onOpenPanel(com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode.COACH)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(t.line.copy(alpha = 0.6f)))
+        Text(t.s(stringResource(R.string.quick_panels_utilities)), style = t.caption(10.sp, t.dim))
+        ActionButton(Modifier.fillMaxWidth(), LucideIcons.SETTINGS, stringResource(R.string.settings_open)) {
+            onDismiss(); onOpenSettings()
+        }
+    }
+}
 
 /** The bars' glassy card (Classic) or pd-frame panel (Predator). */
 private fun Modifier.pill(t: Tok): Modifier {

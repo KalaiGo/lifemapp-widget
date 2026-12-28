@@ -2,8 +2,21 @@ package com.kalai73.lifemapp.widgets.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Shader
+import android.text.method.LinkMovementMethod
+import android.util.TypedValue
+import android.widget.TextView
 import android.widget.Toast
 import com.kalai73.lifemapp.widgets.core.data.LifeMappConfig
+import com.kalai73.lifemapp.widgets.core.data.content.ItemHtml
+import com.kalai73.lifemapp.widgets.core.data.repository.ItemText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,8 +35,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -30,8 +47,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -135,6 +156,12 @@ internal fun DomainCard(
     items: ItemHandlers,
     onToggleTopic: (String, Boolean) -> Unit,
     preActionContent: (@Composable () -> Unit)? = null,
+    /** Content rendered directly above Reception (e.g., Mood Score + admin Coach card in Integrity) */
+    beforeReceptionContent: (@Composable () -> Unit)? = null,
+    /** Today Tenacity (position 5): Serenity, Vitality, Stability embedded as collapsible sub-sections */
+    embeddedDomains: List<IntegrityUi> = emptyList(),
+    /** Today Tenacity (position 5): Mail & Drive workspace cards embedded inside Tenacity */
+    embeddedWorkspace: (@Composable () -> Unit)? = null,
     /** Integrity only: the user's quick links for the icon bar above the panel buttons */
     quickLinks: List<ShortcutUi> = emptyList(),
     openLink: (String) -> Unit = onOpenWeb,
@@ -270,16 +297,26 @@ internal fun DomainCard(
             Spacer(Modifier.height(10.dp))
             it()
         }
+        embeddedWorkspace?.let {
+            Spacer(Modifier.height(10.dp))
+            it()
+        }
         integrity.topics.forEach { topic ->
-            // The Reception sits right above the Reminders topic, as on the web
-            if (topic.reminders) Reception()
+            // Mood Score, Coach card, and Reception sit right above the Reminders topic, as on the web
+            if (topic.reminders) {
+                beforeReceptionContent?.let {
+                    Spacer(Modifier.height(10.dp))
+                    it()
+                }
+                Reception()
+            }
             TopicHeader(
                 topic,
                 onToggle = { onToggleTopic(topic.id, !topic.collapsed) },
                 onLongPress = if (!topic.reminders) ({ taggingTopic = topic }) else null,
             )
-            // A collapsed topic shows its header only, as on the web card
-            if (topic.collapsed && topic.items.isNotEmpty()) return@forEach
+            // A collapsed topic shows its header only, as on the web card; Reminders is never collapsible
+            if (!topic.reminders && topic.collapsed && topic.items.isNotEmpty()) return@forEach
             val topicContent: @Composable () -> Unit = {
                 if (topic.items.isEmpty()) NoContent(topic) { onOpenWeb(route) }
                 else topic.items.forEachIndexed { i, item ->
@@ -291,8 +328,8 @@ internal fun DomainCard(
                         onAction = { onItemAction(topic, item, it) },
                         onToggle = { items.setCollapsed(item.id, !item.collapsed) },
                     )
-                    // An expanded image item shows its picture, as on the web card
-                    if (item.isImage && !item.collapsed) ItemPicture(item, items.loadImage)
+                    // An expanded item shows its picture or rich text content, as on the web card
+                    if (!item.collapsed) ItemExpandedBody(item, items)
                 }
                 if (topic.more > 0) {
                     Text(
@@ -316,14 +353,95 @@ internal fun DomainCard(
                 topicContent()
             }
         }
+        // Prosperity (position 15): quick button linking to Budget in the web app (62d8d580)
+        if (integrity.position == 15) {
+            Spacer(Modifier.height(12.dp))
+            ActionButton(Modifier.fillMaxWidth(), LucideIcons.BUDGET, stringResource(R.string.prosperity_open_budget)) {
+                onOpenWeb(WebRoutes.BUDGET)
+            }
+        }
+        // Tenacity (position 5) on Today: embedded Serenity, Vitality, Stability (collapsed by default)
+        if (embeddedDomains.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                embeddedDomains.forEach { sub ->
+                    EmbeddedDomainSection(sub, onOpenWeb, items, onToggleTopic)
+                }
+            }
+        }
         // Integrity's buttons that open the side panel (PanelButtonsSection), at the bottom of the card
         if (isIntegrity && panel != null) PanelButtons(panel, quickLinks, openLink, onOpenWeb)
     }
 }
 
 /**
- * The quick links icon bar, then Editor, Feeds, Links / Journal, Budget, Alerts in two rows of three
- * (integrity-domain-with-widgets.tsx PanelButtonsSection).
+ * Embedded Serenity / Vitality / Stability section inside Tenacity on Today (b8e17d60):
+ * collapsed by default, showing position, name, and score badge in its header.
+ */
+@Composable
+private fun EmbeddedDomainSection(
+    domain: IntegrityUi,
+    onOpenWeb: (String) -> Unit,
+    items: ItemHandlers,
+    onToggleTopic: (String, Boolean) -> Unit,
+) {
+    val t = LocalTok.current
+    var expanded by remember(domain.domainId) { mutableStateOf(false) }
+    val name = domainName(domain)
+    Column(
+        Modifier.fillMaxWidth()
+            .framed(t, t.well.copy(alpha = 0.55f), edge = t.line, cut = if (t.predator) 6.dp else 14.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Ic(if (expanded) LucideIcons.CHEVRON_DOWN else LucideIcons.CHEVRON_RIGHT, 14.dp, t.dim)
+            Spacer(Modifier.width(6.dp))
+            Text(domain.position.toString().padStart(2, '0'), style = t.label(14.sp, t.faint))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (domain.name != null) t.s(name) else name,
+                style = if (t.predator) t.label(14.sp) else t.body(14.sp, t.ink, FontWeight.SemiBold),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            domain.rating?.let { RatingBadge(it) }
+        }
+        if (expanded) {
+            Spacer(Modifier.height(6.dp))
+            Gauge(domain.rating)
+            domain.topics.forEach { topic ->
+                TopicHeader(topic, onToggle = { onToggleTopic(topic.id, !topic.collapsed) })
+                if (!topic.collapsed || topic.items.isEmpty()) {
+                    if (topic.items.isEmpty()) NoContent(topic) { onOpenWeb(WebRoutes.domain(domain.domainId)) }
+                    else topic.items.forEachIndexed { idx, item ->
+                        ItemRow(
+                            topic, item, idx + 1,
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < maxOf(topic.count, topic.items.size) - 1,
+                            onAction = { action ->
+                                when (action) {
+                                    ItemAction.MOVE_UP -> items.move(item.id, topic.id, true)
+                                    ItemAction.MOVE_DOWN -> items.move(item.id, topic.id, false)
+                                    ItemAction.TOGGLE_WARNING -> items.setWarning(item.id, !item.warning)
+                                    ItemAction.DELETE -> items.delete(item.id)
+                                    else -> onOpenWeb(WebRoutes.domain(domain.domainId))
+                                }
+                            },
+                            onToggle = { items.setCollapsed(item.id, !item.collapsed) },
+                        )
+                        if (!item.collapsed) ItemExpandedBody(item, items)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The quick links icon bar, then Workspace (Editor, Feeds, Links) in a 3-col row
+ * and Trackers (Health, Budget [web], Alerts, Journal) in a 2×2 grid (b0002d74 / 62d8d580).
  */
 @Composable
 private fun PanelButtons(panel: PanelOpener, quickLinks: List<ShortcutUi>, openLink: (String) -> Unit, onOpenWeb: (String) -> Unit) {
@@ -335,9 +453,12 @@ private fun PanelButtons(panel: PanelOpener, quickLinks: List<ShortcutUi>, openL
             ActionButton(Modifier.weight(1f), LucideIcons.LINK_2, stringResource(R.string.today_links)) { panel.open(PanelMode.LINKS) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton(Modifier.weight(1f), LucideIcons.JOURNAL, stringResource(R.string.today_journal)) { onOpenWeb(WebRoutes.JOURNAL) }
+            ActionButton(Modifier.weight(1f), LucideIcons.HEART, stringResource(R.string.panel_health)) { panel.open(PanelMode.HEALTH) }
             ActionButton(Modifier.weight(1f), LucideIcons.BUDGET, stringResource(R.string.today_budget)) { onOpenWeb(WebRoutes.BUDGET) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton(Modifier.weight(1f), LucideIcons.ALERTS, stringResource(R.string.panel_alerts)) { panel.open(PanelMode.ALERTS) }
+            ActionButton(Modifier.weight(1f), LucideIcons.JOURNAL, stringResource(R.string.today_journal)) { panel.open(PanelMode.JOURNAL) }
         }
     }
 }
@@ -545,10 +666,10 @@ private fun NoContent(topic: TopicUi, onClick: () -> Unit) {
 
 /**
  * An item (subsubdomain), "• 2.1 Item" indented under the topic's hex as on the web card, with the warning icon
- * when flagged, a text icon when it has content and an image icon when it is (or its text holds) a picture. A tap
- * on a text item's header opens its edit modal (text items don't expand in the app); an image item's header shows
- * a chevron and a tap on it expands or collapses the picture below (saved like the web card's chevron). A long
- * press on the title opens the item menu (edit, move, warning, copy link, delete).
+ * when flagged, a text icon when it has content and an image icon when it is (or its text holds) a picture. When an
+ * item is an image or has text content, its header shows a chevron and a tap expands or collapses its content below
+ * (saved like the web card's chevron); tapping an empty item opens its edit modal. A long press on the title opens
+ * the item menu (edit, move, warning, copy link, delete).
  */
 @Composable
 internal fun ItemRow(
@@ -567,7 +688,7 @@ internal fun ItemRow(
     // The gesture detector outlives recompositions (keyed by the item): it reads the latest toggle through this
     val toggle by rememberUpdatedState(onToggle)
     val action by rememberUpdatedState(onAction)
-    val toggles = item.isImage
+    val toggles = item.isImage || item.hasContent
     Box {
         Row(
             Modifier.fillMaxWidth()
@@ -623,5 +744,154 @@ internal fun ItemRow(
             item, canMoveUp, canMoveDown,
             expanded = menuOpen, onDismiss = { menuOpen = false }, onAction = { menuOpen = false; onAction(it) },
         )
+    }
+}
+
+/** The expanded content of a subsubdomain: its picture when it's an image item, or its rich HTML text otherwise. */
+@Composable
+internal fun ItemExpandedBody(item: TopicItemUi, items: ItemHandlers) {
+    if (item.isImage) ItemPicture(item, items.loadImage)
+    else if (item.hasContent) ItemTextContent(item, items.loadText)
+}
+
+/** Max lines and height of a subsubdomain's inline preview before fading out at the bottom. */
+private const val PREVIEW_MAX_LINES = 5
+private val PREVIEW_MAX_HEIGHT = 96.dp
+
+/**
+ * Compact preview TextView matching the web card's subsubdomain preview: caps to [PREVIEW_MAX_LINES],
+ * disables internal scrolling so parent lists scroll smoothly while keeping links clickable, and applies
+ * a bottom fade mask (55% → transparent) whenever the text overflows the preview window.
+ */
+private class FadingPreviewTextView(context: Context) : TextView(context) {
+    private val maskPaint = Paint().apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+    private var cachedHeight = -1
+
+    init {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        setLineSpacing(0f, 1.18f)
+        maxLines = PREVIEW_MAX_LINES
+        includeFontPadding = false
+        isVerticalScrollBarEnabled = false
+        movementMethod = LinkMovementMethod.getInstance()
+    }
+
+    override fun scrollTo(x: Int, y: Int) {
+        // Keep the preview pinned to the top lines so LinkMovementMethod clicks work without scrolling
+        if (scrollX != 0 || scrollY != 0) super.scrollTo(0, 0)
+    }
+
+    private fun isOverflowing(): Boolean {
+        val l = layout ?: return false
+        if (l.lineCount > maxLines) return true
+        val contentHeight = height - paddingTop - paddingBottom
+        return l.lineCount > 0 && contentHeight > 0 && l.getLineBottom(l.lineCount - 1) > contentHeight
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (width <= 0 || height <= 0 || !isOverflowing()) {
+            super.onDraw(canvas)
+            return
+        }
+        if (cachedHeight != height) {
+            cachedHeight = height
+            maskPaint.shader = LinearGradient(
+                0f, height * 0.55f, 0f, height.toFloat(),
+                AndroidColor.BLACK, AndroidColor.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        val save = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        super.onDraw(canvas)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), maskPaint)
+        canvas.restoreToCount(save)
+    }
+}
+
+/**
+ * An expanded text item's HTML preview under its header, matching the web card: compact muted rich text
+ * capped to a few lines with a bottom fade-out mask and no inner frame box. Uses the snapshot's decrypted
+ * HTML immediately when available, and falls back to [loadText] when absent (e.g. locked/encrypted).
+ */
+@Composable
+private fun ItemTextContent(item: TopicItemUi, loadText: suspend (String) -> ItemText) {
+    val t = LocalTok.current
+    val cachedHtml = item.content?.takeUnless(ItemHtml::isBlank)
+    var attempt by remember(item.id) { mutableIntStateOf(0) }
+    var loaded by remember(item.id, cachedHtml) { mutableStateOf<ItemText?>(cachedHtml?.let { ItemText.Loaded(it) }) }
+    var failed by remember(item.id, cachedHtml) { mutableStateOf(false) }
+    LaunchedEffect(item.id, cachedHtml, attempt) {
+        if (cachedHtml != null) {
+            loaded = ItemText.Loaded(cachedHtml)
+            failed = false
+            return@LaunchedEffect
+        }
+        loaded = null
+        failed = false
+        try {
+            loaded = loadText(item.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    Box(Modifier.fillMaxWidth().padding(start = 35.dp, end = 8.dp, top = 0.dp, bottom = 6.dp)) {
+        when (val current = loaded) {
+            null -> if (failed) {
+                Row(
+                    Modifier.fillMaxWidth().framed(t, t.well)
+                        .clickable { attempt++ }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Ic(LucideIcons.CONTENT, 13.dp, t.dim)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.item_text_failed), style = t.caption(11.sp))
+                }
+            } else {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.padding(vertical = 8.dp).size(18.dp), color = t.dim, strokeWidth = 2.dp)
+                }
+            }
+            is ItemText.Loaded -> {
+                if (!ItemHtml.isBlank(current.html)) {
+                    val spanned = remember(current.html) { ItemHtml.toPreviewSpanned(current.html) }
+                    val textColor = t.dim.copy(alpha = 0.75f).toArgb()
+                    val linkColor = t.accent.toArgb()
+                    AndroidView(
+                        factory = { context -> FadingPreviewTextView(context) },
+                        update = { view ->
+                            view.setTextColor(textColor)
+                            view.setLinkTextColor(linkColor)
+                            if (view.text.toString() != spanned.toString()) view.text = spanned
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(max = PREVIEW_MAX_HEIGHT).clipToBounds(),
+                    )
+                }
+            }
+            ItemText.Locked -> Row(
+                Modifier.fillMaxWidth().framed(t, t.well).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Ic(LucideIcons.CONTENT, 13.dp, t.dim)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.error_item_locked), style = t.caption(11.sp))
+            }
+            ItemText.Unreadable -> Row(
+                Modifier.fillMaxWidth().framed(t, t.well).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Ic(LucideIcons.CONTENT, 13.dp, t.dim)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.item_text_unreadable), style = t.caption(11.sp))
+            }
+            ItemText.Gone, ItemText.Image -> Unit
+        }
     }
 }

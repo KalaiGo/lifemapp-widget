@@ -7,6 +7,7 @@ import com.kalai73.lifemapp.widgets.R
 import com.kalai73.lifemapp.widgets.core.data.LifeMappGraph
 import com.kalai73.lifemapp.widgets.core.data.repository.ItemText
 import com.kalai73.lifemapp.widgets.core.data.repository.TaskText
+import com.kalai73.lifemapp.widgets.core.model.AccountAccess
 import com.kalai73.lifemapp.widgets.core.model.AuthState
 import com.kalai73.lifemapp.widgets.core.model.CachedState
 import com.kalai73.lifemapp.widgets.core.model.CustomTag
@@ -70,7 +71,11 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    /** The user is an admin: the dashboard's BUSINESS tab shows for admins even before business domains exist */
+    /** Account access flags (admin, subscription tier, Business Mapp toggle). */
+    private val _accountAccess = MutableStateFlow(AccountAccess())
+    val accountAccess: StateFlow<AccountAccess> = _accountAccess.asStateFlow()
+
+    /** The user is an admin: sees admin-gated features like Coach and Business Mapp setup. */
     private val _isAdmin = MutableStateFlow(false)
     val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
 
@@ -84,8 +89,17 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
                 _monthly.value = m
                 _business.value = b
                 // Read once per user (cached); a failed read keeps what was known
-                if (t.authState != AuthState.SIGNED_IN) _isAdmin.value = false
-                else launch { graph.items.isAdmin()?.let { _isAdmin.value = it } }
+                if (t.authState != AuthState.SIGNED_IN) {
+                    _isAdmin.value = false
+                    _accountAccess.value = AccountAccess()
+                } else {
+                    launch {
+                        graph.items.accountAccess()?.let { access ->
+                            _accountAccess.value = access
+                            _isAdmin.value = access.isAdmin
+                        }
+                    }
+                }
             }
         }
     }
@@ -151,6 +165,10 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             graph.snapshots.markSyncing()
             SyncScheduler.syncNow(getApplication(), manual = true)
+            graph.items.accountAccess(forceRefresh = true)?.let { access ->
+                _accountAccess.value = access
+                _isAdmin.value = access.isAdmin
+            }
         }
     }
 

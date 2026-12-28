@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kalai73.lifemapp.widgets.R
@@ -56,44 +57,56 @@ import com.kalai73.lifemapp.widgets.ui.tags.TagFilterDropdown
  * [rule] draws the line under the header (Classic), as the web's events and tasks cards have.
  */
 @Composable
-internal fun WidgetCard(title: String, icon: Int, rule: Boolean, onTitle: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun WidgetCard(
+    title: String,
+    icon: Int,
+    rule: Boolean,
+    onTitle: () -> Unit,
+    showHeader: Boolean = true,
+    topPadding: Dp = 32.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val t = LocalTok.current
     val shape = t.shape(if (t.predator) 8.dp else 24.dp)
     Box(
-        Modifier.fillMaxWidth().padding(top = 32.dp)
+        Modifier.fillMaxWidth().padding(top = topPadding)
             // The web's border plus its inset primary/20 ring: the line tinted toward the accent
             .framed(t, t.card, edge = PredatorColors.mix(t.line, t.accent, 0.35f), shape = shape)
             .hexCorner(t.accent, if (t.dark) 0.5f else 1f),
     ) {
-        Text(
-            "01",
-            style = TextStyle(fontSize = 64.sp, fontWeight = FontWeight.Black, color = t.text.copy(alpha = if (t.dark) 0.06f else 0.04f), lineHeight = 64.sp),
-            modifier = Modifier.padding(start = 16.dp).offset(y = (-6).dp),
-        )
+        if (showHeader) {
+            Text(
+                "01",
+                style = TextStyle(fontSize = 64.sp, fontWeight = FontWeight.Black, color = t.text.copy(alpha = if (t.dark) 0.06f else 0.04f), lineHeight = 64.sp),
+                modifier = Modifier.padding(start = 16.dp).offset(y = (-6).dp),
+            )
+        }
         Column(Modifier.fillMaxWidth()) {
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    Modifier.let {
-                        // Classic: the frosted title badge; Predator: the bare display label
-                        if (t.predator) it else it.clip(RoundedCornerShape(12.dp)).background(t.page.copy(alpha = 0.6f))
-                            .border(1.5.dp, t.line, RoundedCornerShape(12.dp))
-                    }.clickable(onClick = onTitle).padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            if (showHeader) {
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Ic(icon, 14.dp, t.ink)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (t.predator) t.s(title) else title.uppercase(),
-                        style = if (t.predator) t.label(16.sp) else t.body(14.sp, t.ink, FontWeight.Black),
-                        maxLines = 1,
-                    )
+                    Row(
+                        Modifier.let {
+                            // Classic: the frosted title badge; Predator: the bare display label
+                            if (t.predator) it else it.clip(RoundedCornerShape(12.dp)).background(t.page.copy(alpha = 0.6f))
+                                .border(1.5.dp, t.line, RoundedCornerShape(12.dp))
+                        }.clickable(onClick = onTitle).padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Ic(icon, 14.dp, t.ink)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (t.predator) t.s(title) else title.uppercase(),
+                            style = if (t.predator) t.label(16.sp) else t.body(14.sp, t.ink, FontWeight.Black),
+                            maxLines = 1,
+                        )
+                    }
                 }
+                if (rule && !t.predator) Box(Modifier.fillMaxWidth().height(1.dp).background(t.line.copy(alpha = 0.6f)))
             }
-            if (rule && !t.predator) Box(Modifier.fillMaxWidth().height(1.dp).background(t.line.copy(alpha = 0.6f)))
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 14.dp), content = content)
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = if (showHeader) 4.dp else 12.dp, bottom = 14.dp), content = content)
         }
     }
 }

@@ -266,4 +266,14 @@ class ItemContentTest {
         assertTrue(ItemHtml.hasUnsupportedFormatting("<ol><li>a</li></ol>"))
         assertFalse(ItemHtml.hasUnsupportedFormatting("<ul><li>a</li></ul><p><strong>b</strong></p>"))
     }
+
+    @Test
+    fun `preview spanned trims leading and repeated blank lines while keeping spans`() {
+        val html = "<p></p><p>A network game!</p><p></p><p><strong>Joy</strong> brings <em>joy</em>!</p><p></p><p></p><p><a href=\"https://x.test\">Link</a></p>"
+        val preview = ItemHtml.toPreviewSpanned(html)
+        assertEquals("A network game!\nJoy brings joy!\nLink", preview.toString())
+        assertTrue(preview.getSpans(0, preview.length, StyleSpan::class.java).any { it.style == Typeface.BOLD })
+        assertTrue(preview.getSpans(0, preview.length, StyleSpan::class.java).any { it.style == Typeface.ITALIC })
+        assertEquals(1, preview.getSpans(0, preview.length, android.text.style.URLSpan::class.java).size)
+    }
 }

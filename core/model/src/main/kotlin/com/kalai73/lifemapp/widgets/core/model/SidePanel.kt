@@ -13,16 +13,32 @@ data class PlanLimits(
     val maxItemsPerTopic: Int,
     /** Items in Integrity's Reminders topic (reminder-limits.ts getMaxReminders) */
     val maxReminders: Int,
+    /** limits.max_journal_chars: cap on daily journal note */
+    val maxJournalChars: Int = 300,
+    /** limits.journal_history_days: how many past days are editable/unlocked */
+    val journalHistoryDays: Int = 30,
 ) {
     companion object {
         /** subscription-features.ts SUBSCRIPTION_LIMITS and reminder-limits.ts, for a database without the limits row */
         fun forTier(tier: String): PlanLimits = when (tier) {
-            "pro" -> PlanLimits(tier, 7000, 10, 7, 30)
-            "master", "admin" -> PlanLimits(tier, 20000, 20, 10, 50)
-            "business" -> PlanLimits(tier, 10000, 10, 10, 50)
-            else -> PlanLimits("basic", 5000, 3, 2, 10)
+            "pro" -> PlanLimits(tier, 7000, 10, 7, 30, 1000, 90)
+            "master", "admin" -> PlanLimits(tier, 20000, 20, 10, 50, 5000, 3650)
+            "business" -> PlanLimits(tier, 10000, 10, 10, 50, 2000, 365)
+            else -> PlanLimits("basic", 5000, 3, 2, 10, 300, 30)
         }
     }
+}
+
+/** Account access flags read from lm_users_profile + lm_user_settings. */
+@Serializable
+data class AccountAccess(
+    val isAdmin: Boolean = false,
+    val subscriptionTier: String = "basic",
+    /** User's toggle in Business Settings (preferences.show_business_mapp_nav); true by default when eligible */
+    val showBusinessMappNav: Boolean = true,
+) {
+    val isBusinessAllowed: Boolean get() = isAdmin || subscriptionTier == "business" || subscriptionTier == "admin"
+    val showBusinessTab: Boolean get() = isBusinessAllowed && showBusinessMappNav
 }
 
 // ── Feeds (mirror of lifeMappWeb/frontend/src/types/feeds.types.ts) ────────────

@@ -46,7 +46,7 @@ in a Chrome Custom Tab, already signed in. Plan: [docs/androidWidgetsApp.md](doc
 sdk.dir=C\:/Users/<you>/AppData/Local/Android/Sdk
 lifemapp.supabaseUrl=https://<project>.supabase.co
 lifemapp.supabaseAnonKey=<anon key, as in the web app's NEXT_PUBLIC_SUPABASE_ANON_KEY>
-lifemapp.webUrl=https://life-mapp.click
+lifemapp.webUrl=https://lifemapp.ch
 lifemapp.keystoreFile=../lifeMappMob/android/app/debug.keystore
 lifemapp.keystorePassword=android
 lifemapp.keyAlias=androiddebugkey

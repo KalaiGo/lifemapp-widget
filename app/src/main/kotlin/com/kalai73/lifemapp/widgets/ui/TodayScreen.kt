@@ -113,6 +113,10 @@ fun TodayScreen(
     /** The navigation overlay is open (toggled by the dashboard's floating Nav button) */
     navOpen: Boolean = false,
     onNavOpenChange: (Boolean) -> Unit = {},
+    /** Optional slot rendered inside Integrity right above Reception (Mood Score + admin Coach card) */
+    integrityBeforeReception: (@Composable () -> Unit)? = null,
+    /** Whether the average score badge should show the business average (respects business pillars toggle) */
+    showBusinessAverage: Boolean = true,
     listState: LazyListState = rememberLazyListState(),
 ) {
     val t = rememberTokens()
@@ -135,7 +139,11 @@ fun TodayScreen(
     val hiddenIds = ui.hiddenTodayDomains.map { it.domainId }.toSet()
     LaunchedEffect(hiddenIds) { revealed = revealed intersect hiddenIds }
     val allDomains = (ui.todayDomains + ui.hiddenTodayDomains).sortedBy { it.position }
-    val shownDomains = allDomains.filter { it.domainId !in hiddenIds || it.domainId in revealed }
+    val tenacityDomain = allDomains.firstOrNull { it.position == 5 }
+    // When Tenacity is present, Serenity (2), Vitality (3), and Stability (4) embed inside Tenacity (b8e17d60)
+    val embeddedInTenacity = if (tenacityDomain != null) allDomains.filter { it.position in 2..4 } else emptyList()
+    val standaloneDomains = allDomains.filter { it.position !in 2..4 || tenacityDomain == null }
+    val shownDomains = standaloneDomains.filter { it.domainId !in hiddenIds || it.domainId in revealed }
     val keys = buildList {
         add("greeting"); add("date"); add("counters")
         // The weather card carries the average only while there's no scoring section to show it
@@ -145,8 +153,9 @@ fun TodayScreen(
         if (ui.scoring != null) add("scoring")
         if (locked) add("locked")
         if (ui.integrity != null) add("integrity")
-        add("events"); add("tasks"); add("shortcuts")
-        // Serenity, Vitality, Stability, Tenacity follow the Integrity card's widgets, as on the web's Today page
+        add("events"); add("tasks")
+        // When Tenacity is absent, keep standalone shortcuts card; otherwise Mail & Drive embed inside Tenacity
+        if (tenacityDomain == null) add("shortcuts")
         shownDomains.forEach { add(domainKey(it)) }
         add("end")
     }
@@ -274,18 +283,28 @@ fun TodayScreen(
                             // The score history panel lives on the web's Today page
                             onHistory = { onOpenWeb(WebRoutes.TODAY) },
                             onUnlock = onUnlock,
+                            showBusinessAverage = showBusinessAverage,
                         )
                         "locked" -> LockedBanner(onUnlock)
                         "integrity" -> DomainCard(
                             ui.integrity!!, onOpenWeb, itemHandlers, onToggleTopic,
+                            beforeReceptionContent = integrityBeforeReception,
                             quickLinks = if (ui.shortcutsLocked) emptyList() else ui.shortcuts, openLink = openLink,
                         )
                         "events" -> EventsSection(ui, showEvent, onOpenWeb)
                         "tasks" -> TasksSection(ui, onCompleteTask, showTask, onOpenWeb)
                         "shortcuts" -> ShortcutsSection(ui, openLink, onOpenWeb, onUnlock)
                         "end" -> Spacer(Modifier.height(FLOATING_BARS_CLEARANCE))
-                        else -> shownDomains.firstOrNull { domainKey(it) == key }?.let {
-                            DomainCard(it, onOpenWeb, itemHandlers, onToggleTopic)
+                        else -> shownDomains.firstOrNull { domainKey(it) == key }?.let { domain ->
+                            if (domain.position == 5) {
+                                DomainCard(
+                                    domain, onOpenWeb, itemHandlers, onToggleTopic,
+                                    embeddedDomains = embeddedInTenacity,
+                                    embeddedWorkspace = { ShortcutsSection(ui, openLink, onOpenWeb, onUnlock, embedded = true) },
+                                )
+                            } else {
+                                DomainCard(domain, onOpenWeb, itemHandlers, onToggleTopic)
+                            }
                         }
                     }
                 }
@@ -346,7 +365,6 @@ private fun BoxScope.NavOverlay(
         }
         NavEntry(LucideIcons.CALENDAR, stringResource(R.string.today_events), t.dim) { onSection("events") }
         NavEntry(LucideIcons.TASKS, stringResource(R.string.today_tasks), t.dim) { onSection("tasks") }
-        NavEntry(LucideIcons.ZAP, stringResource(R.string.today_shortcuts), t.dim) { onSection("shortcuts") }
         domains.forEach { domain ->
             val hidden = domain.domainId in hiddenIds
             NavEntry(LucideIcons.domain(domain.position), domainName(domain), if (hidden) t.dim else t.ink) { onDomain(domain) }

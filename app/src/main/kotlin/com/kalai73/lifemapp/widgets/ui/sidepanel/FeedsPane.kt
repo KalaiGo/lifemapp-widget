@@ -70,6 +70,7 @@ import com.kalai73.lifemapp.widgets.core.model.FeedFilter
 import com.kalai73.lifemapp.widgets.core.model.FeedFolder
 import com.kalai73.lifemapp.widgets.core.model.FeedItem
 import com.kalai73.lifemapp.widgets.core.model.SmartView
+import com.kalai73.lifemapp.widgets.core.presentation.DomainRenames
 import com.kalai73.lifemapp.widgets.ui.Ic
 import com.kalai73.lifemapp.widgets.ui.LocalTok
 import com.kalai73.lifemapp.widgets.ui.framed
@@ -89,8 +90,8 @@ internal fun FeedsPane(vm: SidePanelViewModel, openLink: (String) -> Unit) {
     when {
         state.pane == PanelPane.SIDEBAR -> FeedSidebar(vm, feeds)
         state.pane == PanelPane.READER && state.feedItemId != null ->
-            feeds.items.firstOrNull { it.id == state.feedItemId }?.let { FeedReader(vm, it, feeds, openLink) } ?: FeedStream(vm, feeds)
-        else -> FeedStream(vm, feeds)
+            feeds.items.firstOrNull { it.id == state.feedItemId }?.let { FeedReader(vm, it, feeds, openLink) } ?: FeedStream(vm, feeds, openLink)
+        else -> FeedStream(vm, feeds, openLink)
     }
 }
 
@@ -158,11 +159,13 @@ private fun FeedSidebar(vm: SidePanelViewModel, feeds: FeedState) {
             fun folderRows(parentId: String?, depth: Int) {
                 feeds.folders.filter { it.parentId == parentId }.sortedBy { it.position }.forEach { folder ->
                     item(key = "f-${folder.id}") {
+                        if (DomainRenames.isRetiredLifeDomain(folder.name) || DomainRenames.isDeprecatedLifeDomainName(folder.name)) return@item
                         val ids = remember(feeds.folders) { FeedRepository.folderSubtree(feeds.folders, folder.id) }
-                        val unread = feeds.feeds.filter { it.folderId in ids }.sumOf { it.unreadCount }
+                        val folderFeeds = feeds.feeds.filter { it.folderId in ids }
+                        val unread = folderFeeds.sumOf { it.unreadCount }
                         val open = folder.id in expanded
                         FolderRow(
-                            folder, depth, unread, selected = filter.folderId == folder.id && filter.feedId == null, open = open,
+                            folder, depth, unread, feedCount = folderFeeds.size, selected = filter.folderId == folder.id && filter.feedId == null, open = open,
                             onToggle = { expanded = if (open) expanded - folder.id else expanded + folder.id },
                             onSelect = { select(filter.copy(folderId = folder.id, feedId = null, tag = null)) },
                             onAddFeed = { dialog = FeedDialog.AddFeed(folder.id) },
@@ -231,7 +234,7 @@ private fun SmartRow(icon: Int, label: String, count: Int?, selected: Boolean, o
 
 @Composable
 private fun FolderRow(
-    folder: FeedFolder, depth: Int, unread: Int, selected: Boolean, open: Boolean,
+    folder: FeedFolder, depth: Int, unread: Int, feedCount: Int, selected: Boolean, open: Boolean,
     onToggle: () -> Unit, onSelect: () -> Unit, onAddFeed: () -> Unit, onAddFolder: () -> Unit, onRefresh: () -> Unit, onDelete: (() -> Unit)?,
 ) {
     val t = LocalTok.current
@@ -240,7 +243,7 @@ private fun FolderRow(
         Row(
             Modifier.fillMaxWidth().background(if (selected) t.tint else androidx.compose.ui.graphics.Color.Transparent)
                 .combinedClickable(onClick = onSelect, onLongClick = { menu = true })
-                .padding(start = (6 + depth * 16).dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = (6 + depth * 16).dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
@@ -249,7 +252,13 @@ private fun FolderRow(
             Ic(LucideIcons.FOLDER, 13.dp, if (selected) t.onTint else t.dim)
             Spacer(Modifier.width(6.dp))
             Text(folder.name, style = t.body(13.sp, if (selected) t.onTint else t.text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (unread > 0) Text("$unread", style = t.caption(10.sp))
+            if (feedCount > 0) Text("($feedCount)", style = t.caption(10.sp, t.dim))
+            if (unread > 0) {
+                Spacer(Modifier.width(4.dp))
+                Text("$unread", style = t.caption(10.sp, t.accent))
+            }
+            Spacer(Modifier.width(2.dp))
+            PanelIconButton(LucideIcons.ADD, stringResource(R.string.panel_feeds_add), size = 24.dp, onClick = onAddFeed)
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.panel_feeds_add)) }, { menu = false; onAddFeed() }, leadingIcon = { Ic(LucideIcons.ADD) })
@@ -330,7 +339,7 @@ private fun FeedDialogs(vm: SidePanelViewModel, feeds: FeedState, dialog: FeedDi
             var error by remember { mutableStateOf<String?>(null) }
             AlertDialog(
                 onDismissRequest = { if (!busy) onDismiss() },
-                title = { Text(stringResource(R.string.panel_feeds_edit)) },
+                title = { Text(stringResource(R.string.panel_feeds_properties)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.panel_feeds_title)) }, singleLine = true, isError = error != null,
@@ -458,7 +467,7 @@ private fun scopeLabel(feeds: FeedState, filter: FeedFilter): String? {
 }
 
 @Composable
-private fun FeedStream(vm: SidePanelViewModel, feeds: FeedState) {
+private fun FeedStream(vm: SidePanelViewModel, feeds: FeedState, openLink: (String) -> Unit) {
     val t = LocalTok.current
     val filter = feeds.filter
     var menu by remember { mutableStateOf(false) }
@@ -511,7 +520,7 @@ private fun FeedStream(vm: SidePanelViewModel, feeds: FeedState) {
             feeds.failed && feeds.items.isEmpty() -> EmptyState(stringResource(R.string.panel_feeds_offline), stringResource(R.string.panel_feeds_retry)) { vm.reloadFeeds() }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 if (feeds.items.isEmpty() && !feeds.loadingItems) item { EmptyState(stringResource(R.string.panel_feeds_empty)) }
-                items(feeds.items, key = { it.id }) { item -> FeedItemRow(vm, item) }
+                items(feeds.items, key = { it.id }) { item -> FeedItemRow(vm, item, openLink) }
                 if (feeds.hasMore) item {
                     Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                         if (feeds.loadingMore) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = t.accent)
@@ -527,10 +536,18 @@ private fun FeedStream(vm: SidePanelViewModel, feeds: FeedState) {
 }
 
 @Composable
-private fun FeedItemRow(vm: SidePanelViewModel, item: FeedItem) {
+private fun FeedItemRow(vm: SidePanelViewModel, item: FeedItem, openLink: (String) -> Unit) {
     val t = LocalTok.current
+    val isYouTube = item.feed?.platform == "youtube" || item.url.contains("youtube.com", ignoreCase = true) || item.url.contains("youtu.be", ignoreCase = true)
     Row(
-        Modifier.fillMaxWidth().clickable { vm.openFeedItem(item.id) }.padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable {
+            if (isYouTube && item.url.isNotBlank()) {
+                vm.setFeedItemRead(item.id, true)
+                openLink(item.url)
+            } else {
+                vm.openFeedItem(item.id)
+            }
+        }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(if (item.isRead) androidx.compose.ui.graphics.Color.Transparent else t.accent))
@@ -603,6 +620,12 @@ private fun FeedReader(vm: SidePanelViewModel, item: FeedItem, feeds: FeedState,
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(item.title, style = t.body(18.sp, t.text, FontWeight.Bold))
             Text(listOfNotNull(item.author, relativeTime(item.publishedAt)).joinToString(" · "), style = t.caption(10.sp))
+            val feedTags = feeds.feeds.firstOrNull { it.id == item.feedId }?.tags.orEmpty()
+            if (feedTags.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    feedTags.forEach { tag -> PanelChip("#$tag", false) {} }
+                }
+            }
             item.thumbnailUrl?.let { Thumbnail(vm, it, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) }
             Text(body, style = t.body(14.sp, t.text).copy(lineHeight = 21.sp))
             if (item.url.isNotBlank()) Text(

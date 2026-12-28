@@ -39,8 +39,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-/** The panel's tabs: the Links panel's three stream modes, and Feeds (LinksStreamModeToggle). */
-enum class PanelMode { EDITOR, LINKS, ALERTS, FEEDS }
+/** The panel's tabs: Workspace (Editor, Links, Alerts, Feeds) and Trackers/Coach (Journal, Health, Coach). */
+enum class PanelMode { EDITOR, LINKS, ALERTS, FEEDS, JOURNAL, HEALTH, COACH }
 
 /** The pane shown on a phone: the tree (folders), the stream, or (Feeds) the reader. */
 enum class PanelPane { SIDEBAR, STREAM, READER }
@@ -306,7 +306,31 @@ class SidePanelViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Feeds ──────────────────────────────────────────────────────────────────
 
+    private fun restoreFeedFilter(): FeedFilter {
+        val smart = prefs.getString("feed_smart", null)?.let { name ->
+            runCatching { com.kalai73.lifemapp.widgets.core.model.SmartView.valueOf(name) }.getOrNull()
+        } ?: com.kalai73.lifemapp.widgets.core.model.SmartView.UNREAD
+        return FeedFilter(
+            smartView = smart,
+            folderId = prefs.getString("feed_folder", null),
+            feedId = prefs.getString("feed_id", null),
+            tag = prefs.getString("feed_tag", null),
+            oldestFirst = prefs.getBoolean("feed_oldest", false),
+        )
+    }
+
+    private fun persistFeedFilter(filter: FeedFilter) {
+        prefs.edit {
+            putString("feed_smart", filter.smartView.name)
+            putString("feed_folder", filter.folderId)
+            putString("feed_id", filter.feedId)
+            putString("feed_tag", filter.tag)
+            putBoolean("feed_oldest", filter.oldestFirst)
+        }
+    }
+
     private fun loadFeeds() = launch {
+        graph.feeds.setFilter(restoreFeedFilter())
         graph.feeds.reload()
         viewModelScope.launch { runCatching { graph.feeds.syncNonSocialFeedsOnLoad() } }
     }
@@ -314,6 +338,7 @@ class SidePanelViewModel(app: Application) : AndroidViewModel(app) {
     fun reloadFeeds() = loadFeeds()
 
     fun setFeedFilter(filter: FeedFilter) {
+        persistFeedFilter(filter)
         _state.update { it.copy(pane = PanelPane.STREAM, feedItemId = null) }
         launch { graph.feeds.setFilter(filter) }
     }

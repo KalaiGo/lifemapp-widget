@@ -48,6 +48,7 @@ internal fun MonthlyScoringSection(
     onRate: (Map<String, Int>) -> Unit,
     onHistory: () -> Unit,
     onUnlock: () -> Unit,
+    showBusinessAverage: Boolean = true,
 ) {
     val t = LocalTok.current
     val haptics = LocalHapticFeedback.current
@@ -73,7 +74,7 @@ internal fun MonthlyScoringSection(
         val scoreAll: () -> Unit = { if (scoring.locked) onUnlock() else ratingDialogDomains = scoring.domains }
         ScoringHeader(
             average = average ?: 0.0,
-            businessAverage = scoring.businessAverage,
+            businessAverage = scoring.businessAverage.takeIf { showBusinessAverage },
             locked = scoring.locked,
             daysSinceScored = scoring.daysSinceScored,
             showHideAll = scoring.ready && scoring.domains.any { !it.unhidable },

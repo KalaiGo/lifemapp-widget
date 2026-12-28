@@ -6,6 +6,7 @@ import com.kalai73.lifemapp.widgets.core.data.api.ServerException
 import com.kalai73.lifemapp.widgets.core.data.cache.CacheStore
 import com.kalai73.lifemapp.widgets.core.data.content.ImageContent
 import com.kalai73.lifemapp.widgets.core.data.content.ItemHtml
+import com.kalai73.lifemapp.widgets.core.model.AccountAccess
 import com.kalai73.lifemapp.widgets.core.model.CustomTag
 import com.kalai73.lifemapp.widgets.core.model.Integrity
 import com.kalai73.lifemapp.widgets.core.model.PlanLimits
@@ -243,6 +244,20 @@ class ItemRepository(
     }
 
     private var cachedLimits: Pair<String, PlanLimits>? = null
+    private var cachedAccess: Pair<String, AccountAccess>? = null
+
+    /** Account access flags (admin, subscription tier, Business Mapp toggle), cached per user. */
+    suspend fun accountAccess(forceRefresh: Boolean = false): AccountAccess? {
+        val user = userId() ?: return null
+        if (!forceRefresh) cachedAccess?.takeIf { it.first == user }?.let { return it.second }
+        return try {
+            api.accountAccess(user).also { cachedAccess = user to it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /** The plan's limits for the signed-in user (read once per user); the basic plan's when they can't be read. */
     suspend fun planLimits(): PlanLimits {
@@ -376,6 +391,7 @@ class ItemRepository(
      * Puts the old state back when the server refuses it.
      */
     suspend fun setTopicCollapsed(topicId: String, collapsed: Boolean, onLocalChange: suspend () -> Unit = {}) {
+        if (collapsed && findTopic(topicId)?.reminders == true) return
         mapTopic(topicId) { it.copy(collapsed = collapsed) }
         onLocalChange()
         try {

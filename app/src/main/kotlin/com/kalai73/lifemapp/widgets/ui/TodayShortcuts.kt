@@ -46,8 +46,21 @@ import com.kalai73.lifemapp.widgets.ui.sidepanel.LocalPanel
 // ── Mail & Files (WorkspaceWidget) ──────────────────────────────────────────
 
 @Composable
-internal fun ShortcutsSection(ui: WidgetUi, openLink: (String) -> Unit, onOpenWeb: (String) -> Unit, @Suppress("UNUSED_PARAMETER") onUnlock: () -> Unit = {}) {
-    WidgetCard(stringResource(R.string.today_shortcuts), LucideIcons.ZAP, rule = false, onTitle = { openLink(ui.mailUrl ?: WebRoutes.MAIL) }) {
+internal fun ShortcutsSection(
+    ui: WidgetUi,
+    openLink: (String) -> Unit,
+    onOpenWeb: (String) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onUnlock: () -> Unit = {},
+    embedded: Boolean = false,
+) {
+    WidgetCard(
+        stringResource(R.string.today_shortcuts),
+        LucideIcons.ZAP,
+        rule = false,
+        onTitle = { openLink(ui.mailUrl ?: WebRoutes.MAIL) },
+        showHeader = false,
+        topPadding = if (embedded) 0.dp else 32.dp,
+    ) {
         SubHeader(LucideIcons.MAIL, stringResource(R.string.today_mail), count = null) { openLink(ui.mailUrl ?: WebRoutes.MAIL) }
         MailBody(ui, openLink, onOpenWeb)
         if (ui.driveLinks.isNotEmpty()) {

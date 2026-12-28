@@ -41,6 +41,7 @@ object ItemHtml {
     private val spanTag = Regex("""<span\b[^>]*>|</span>""")
     private val background = Regex("""background-color:\s*(#[0-9a-fA-F]{6})""")
     private val paragraph = Regex("""<p\b([^>]*)>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+    private val blankLines = Regex("""\n[ \t\u00A0]*\n+""")
 
     fun toSpanned(html: String): Spanned {
         val text = SpannableStringBuilder(trimEnd(Html.fromHtml(toAndroid(html), Html.FROM_HTML_MODE_COMPACT)))
@@ -64,6 +65,19 @@ object ItemHtml {
             if (start >= end) return@forEach
             val (from, to) = paragraphBounds(text, start, end)
             text.setSpan(AlignmentSpan.Standard(span.alignment), from, to, Spanned.SPAN_PARAGRAPH)
+        }
+        return text
+    }
+
+    /** Compact preview text: trims leading blank lines and collapses repeated empty paragraphs while keeping spans. */
+    fun toPreviewSpanned(html: String): Spanned {
+        val text = SpannableStringBuilder(toSpanned(html))
+        var start = 0
+        while (start < text.length && (text[start].isWhitespace() || text[start] == '\u00A0')) start++
+        if (start > 0) text.delete(0, start)
+        val matches = blankLines.findAll(text).toList().asReversed()
+        for (m in matches) {
+            text.replace(m.range.first, m.range.last + 1, "\n")
         }
         return text
     }

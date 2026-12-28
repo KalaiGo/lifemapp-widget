@@ -446,4 +446,71 @@
     <string name="panel_opml_imported">Imported %1$d of %2$d feeds</string>
     <string name="panel_opml_exported">OPML saved</string>
     <string name="panel_opml_failed">Couldn’t read or write the file</string>
+
+    <!-- Quick Panels & Trackers -->
+    <string name="panel_health">Health</string>
+    <string name="panel_health_title">Health History</string>
+    <string name="panel_journal">Journal</string>
+    <string name="panel_coach">Coach</string>
+    <string name="quick_panels_open">Quick panels</string>
+    <string name="quick_panels_workspace">Workspace</string>
+    <string name="quick_panels_trackers">Trackers</string>
+    <string name="quick_panels_utilities">Utilities</string>
+    <string name="prosperity_open_budget">Open Budget</string>
+    <string name="tenacity_workspace_title">Mail &amp; Drive</string>
+
+    <!-- Mood Score & Native Journal -->
+    <string name="mood_section_title">Mood Score</string>
+    <string name="mood_label_1">Very Low</string>
+    <string name="mood_label_2">Low</string>
+    <string name="mood_label_3">Neutral</string>
+    <string name="mood_label_4">Good</string>
+    <string name="mood_label_5">Great</string>
+    <string name="journal_note_hint">Write about your day…</string>
+    <string name="journal_history">Recent Entries</string>
+    <string name="journal_empty">No journal entries yet.</string>
+    <string name="journal_locked_date">This date is outside your plan’s history window.</string>
+    <string name="journal_locked_e2e">Unlock encryption to read or write journal entries.</string>
+    <string name="unlock_button">Unlock</string>
+    <string name="journal_delete">Delete entry</string>
+    <string name="journal_delete_confirm">Delete the journal entry for %1$s?</string>
+
+    <!-- Health / Clinic History -->
+    <string name="clinic_tab_profile">Profile</string>
+    <string name="clinic_tab_medications">Medications</string>
+    <string name="clinic_tab_treatments">Treatments</string>
+    <string name="clinic_tab_symptoms">Symptoms</string>
+    <string name="clinic_locked">Unlock encryption to view or edit your health history.</string>
+    <string name="clinic_blood_type">Blood type</string>
+    <string name="clinic_allergies">Allergies</string>
+    <string name="clinic_conditions">Chronic conditions</string>
+    <string name="clinic_doctor">Primary doctor</string>
+    <string name="clinic_emergency">Emergency contact</string>
+    <string name="clinic_notes">Notes</string>
+    <string name="clinic_add_medication">Add medication</string>
+    <string name="clinic_add_treatment">Add treatment</string>
+    <string name="clinic_add_symptom">Add symptom</string>
+    <string name="clinic_empty">No records yet.</string>
+
+    <!-- Feeds Properties -->
+    <string name="panel_feeds_properties">Feed properties</string>
+    <string name="panel_feeds_today_section">Today</string>
+    <string name="panel_feeds_monthly_section">Monthly</string>
+
+    <!-- AI Coach (Admin) -->
+    <string name="coach_title">LIFE MAPP Coach</string>
+    <string name="coach_cta_subtitle">Reflect, align &amp; run experiments</string>
+    <string name="coach_tab_chat">Chat</string>
+    <string name="coach_tab_experiments">Experiments</string>
+    <string name="coach_tab_decisions">Decisions</string>
+    <string name="coach_tab_sessions">Sessions</string>
+    <string name="coach_tab_learning">Learning</string>
+    <string name="coach_input_hint">Ask your coach…</string>
+    <string name="coach_send">Send</string>
+    <string name="coach_context">Chat context</string>
+    <string name="coach_save_session">Save session</string>
+    <string name="coach_new_chat">New chat</string>
+    <string name="coach_apply_action">Apply</string>
+    <string name="coach_applied">Applied</string>
+    <string name="coach_empty">No items yet.</string>
 </resources>

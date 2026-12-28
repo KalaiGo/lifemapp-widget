@@ -1,6 +1,7 @@
 package com.kalai73.lifemapp.widgets.core.data.api
 
 import com.kalai73.lifemapp.widgets.core.crypto.EncryptedField
+import com.kalai73.lifemapp.widgets.core.model.AccountAccess
 import com.kalai73.lifemapp.widgets.core.model.CustomTag
 import com.kalai73.lifemapp.widgets.core.model.LifeMappJson
 import com.kalai73.lifemapp.widgets.core.model.PlanLimits
@@ -103,15 +104,38 @@ class ItemsApi internal constructor(client: ApiClient) : ApiArea(client) {
     }
 
     /** The profile's admin flag (lm_users_profile.is_admin): admins see the BUSINESS tab before any business domain exists */
-    suspend fun isAdmin(userId: String): Boolean {
+    suspend fun isAdmin(userId: String): Boolean = accountAccess(userId).isAdmin
+
+    /** Account access flags: admin status, subscription tier, and Business Mapp navigation toggle. */
+    suspend fun accountAccess(userId: String): AccountAccess {
         val profile = authorized { token ->
             http.get("${config.supabaseUrl}/rest/v1/lm_users_profile") {
                 supabase(token)
-                parameter("select", "is_admin")
+                parameter("select", "subscription_type,subscription_tier,is_admin")
                 parameter("id", "eq.$userId")
             }
         }.body<JsonArray>().firstOrNull() as? JsonObject
-        return (profile?.get("is_admin") as? JsonPrimitive)?.contentOrNull == "true"
+        fun field(name: String) = (profile?.get(name) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val admin = field("is_admin") == "true"
+        val tier = if (admin) "admin" else field("subscription_type") ?: field("subscription_tier") ?: "basic"
+
+        val showBusinessNav = runCatching {
+            val settings = authorized { token ->
+                http.get("${config.supabaseUrl}/rest/v1/lm_user_settings") {
+                    supabase(token)
+                    parameter("select", "preferences")
+                    parameter("user_id", "eq.$userId")
+                }
+            }.body<JsonArray>().firstOrNull() as? JsonObject
+            val pref = (blob(settings?.get("preferences"))?.get("show_business_mapp_nav") as? JsonPrimitive)?.contentOrNull
+            pref != "false"
+        }.getOrDefault(true)
+
+        return AccountAccess(
+            isAdmin = admin,
+            subscriptionTier = tier,
+            showBusinessMappNav = showBusinessNav,
+        )
     }
 
     /** Updates fields of a topic (subdomain), e.g. its name (PUT /api/subdomains/{id}). */
@@ -219,6 +243,8 @@ class ItemsApi internal constructor(client: ApiClient) : ApiArea(client) {
             maxItemChars = limit("max_subdomain_chars") ?: defaults.maxItemChars,
             maxTopicsPerDomain = limit("max_subdomains_per_domain") ?: defaults.maxTopicsPerDomain,
             maxItemsPerTopic = limit("max_subsubdomains_per_subdomain") ?: defaults.maxItemsPerTopic,
+            maxJournalChars = limit("max_journal_chars") ?: defaults.maxJournalChars,
+            journalHistoryDays = limit("journal_history_days") ?: defaults.journalHistoryDays,
         )
     }
 

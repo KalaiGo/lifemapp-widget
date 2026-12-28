@@ -58,6 +58,7 @@ import com.kalai73.lifemapp.widgets.core.presentation.panel.SidePanelPresenter
 import com.kalai73.lifemapp.widgets.core.weblauncher.WebRoutes
 import com.kalai73.lifemapp.widgets.ui.Ic
 import com.kalai73.lifemapp.widgets.ui.LocalTok
+import com.kalai73.lifemapp.widgets.ui.framed
 import com.kalai73.lifemapp.widgets.ui.LockedBanner
 import com.kalai73.lifemapp.widgets.ui.NumberBadge
 import com.kalai73.lifemapp.widgets.ui.ShortcutGrid
@@ -322,10 +323,29 @@ private fun QuickLinksLanding(shortcuts: List<ShortcutUi>, openLink: (String) ->
             PanelIconButton(LucideIcons.FOLDER, stringResource(R.string.panel_folders), tint = t.ink, onClick = onFolders)
         }
         Divider()
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (shortcuts.isEmpty()) EmptyState(stringResource(R.string.today_no_links))
-            else ShortcutGrid(shortcuts, openLink)
-            Spacer(Modifier.height(12.dp))
+            else {
+                // Quick links rendered as rows instead of cards (c700a536)
+                shortcuts.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }).forEach { link ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .framed(t, t.well.copy(alpha = 0.35f), edge = t.line, cut = 6.dp)
+                            .clickable { openLink(link.url) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Ic(LucideIcons.resolve(link.icon) ?: LucideIcons.LINK, 16.dp, t.ink)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(link.label, style = t.body(13.sp, t.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(link.url.removePrefix("https://").removePrefix("http://").removePrefix("www."), style = t.caption(10.sp, t.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Ic(LucideIcons.EXTERNAL_LINK, 13.dp, t.dim)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(R.string.panel_quick_links_manage), style = t.body(13.sp, t.accent, FontWeight.SemiBold),
                 modifier = Modifier.clip(CircleShape).clickable { onOpenWeb(WebRoutes.QUICK_LINKS) }.padding(8.dp),

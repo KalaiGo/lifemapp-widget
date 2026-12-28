@@ -67,6 +67,8 @@ internal interface PanelOpener {
     fun openOnDomain(domainId: String)
     /** The Links tab on its quick links landing (the Shortcuts card's Links header, quick-links-section "Manage") */
     fun openQuickLinks()
+    /** Open Journal pre-selected with today's mood score (1–5) */
+    fun openJournalWithMood(score: Int) = open(PanelMode.JOURNAL)
 }
 
 internal val LocalPanel = staticCompositionLocalOf<PanelOpener?> { null }
@@ -92,6 +94,9 @@ internal fun SidePanelHost(
     openLink: (String) -> Unit,
     onOpenWeb: (String) -> Unit,
     onUnlock: () -> Unit,
+    journalPane: (@Composable () -> Unit)? = null,
+    healthPane: (@Composable () -> Unit)? = null,
+    coachPane: (@Composable () -> Unit)? = null,
 ) {
     val t = LocalTok.current
     val state by vm.state.collectAsState()
@@ -129,20 +134,45 @@ internal fun SidePanelHost(
                     Modifier.fillMaxWidth().background(t.well.copy(alpha = 0.3f)).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ModeToggle(state.mode, vm::setMode, Modifier.weight(1f))
+                    when (state.mode) {
+                        PanelMode.JOURNAL -> PanelSheetHeader(LucideIcons.JOURNAL, stringResource(R.string.panel_journal), Modifier.weight(1f))
+                        PanelMode.HEALTH -> PanelSheetHeader(LucideIcons.HEART, stringResource(R.string.panel_health_title), Modifier.weight(1f))
+                        PanelMode.COACH -> PanelSheetHeader(LucideIcons.MESSAGE_SQUARE, stringResource(R.string.coach_title), Modifier.weight(1f))
+                        else -> ModeToggle(state.mode, vm::setMode, Modifier.weight(1f))
+                    }
                     Spacer(Modifier.width(8.dp))
                     PanelIconButton(LucideIcons.CLOSE, stringResource(R.string.panel_close)) { vm.close() }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(t.line))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    // Switching to and from Feeds swaps the content in place, as switchSidePanel does
-                    Crossfade(state.mode == PanelMode.FEEDS, label = "panel") { feeds ->
-                        if (feeds) FeedsPane(vm, openLink)
-                        else LinksPane(vm, state, shortcuts, openLink, onOpenWeb, onUnlock)
+                    Crossfade(state.mode, label = "panel") { mode ->
+                        when (mode) {
+                            PanelMode.FEEDS -> FeedsPane(vm, openLink)
+                            PanelMode.JOURNAL -> journalPane?.invoke() ?: Unit
+                            PanelMode.HEALTH -> healthPane?.invoke() ?: Unit
+                            PanelMode.COACH -> coachPane?.invoke() ?: Unit
+                            else -> LinksPane(vm, state, shortcuts, openLink, onOpenWeb, onUnlock)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** Title header for tracker/coach sheets (Journal, Health, Coach) inside SidePanelHost. */
+@Composable
+private fun PanelSheetHeader(icon: Int, title: String, modifier: Modifier) {
+    val t = LocalTok.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Ic(icon, 16.dp, t.ink, desc = title)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            t.s(title),
+            style = if (t.predator) t.label(15.sp, t.ink) else t.body(16.sp, t.ink, FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

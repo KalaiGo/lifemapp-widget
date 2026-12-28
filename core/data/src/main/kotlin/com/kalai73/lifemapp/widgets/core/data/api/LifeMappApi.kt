@@ -95,4 +95,7 @@ class LifeMappApi(http: HttpClient, config: LifeMappConfig, auth: AuthRepository
     val domains = DomainsApi(client)
     val feeds = FeedsApi(client)
     val links = LinksApi(client)
+    val diary = DiaryApi(client)
+    val clinicHistory = ClinicHistoryApi(client)
+    val coach = CoachApi(client)
 }

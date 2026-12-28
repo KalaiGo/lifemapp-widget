@@ -276,9 +276,18 @@ object LucideIcons {
     // The side panel (LinksStreamModeToggle, FeedSidebar, FeedStream)
     val RSS = R.drawable.lm_ic_rss
     val ALERTS = R.drawable.lm_ic_calendar_clock
+    val HEART = R.drawable.lm_ic_heart
+    val MESSAGE_SQUARE = R.drawable.lm_ic_message_square
     val BACK = R.drawable.lm_ic_arrow_left
     val MARK_ALL_READ = R.drawable.lm_ic_check_check
     val SORT_ALPHA = R.drawable.lm_ic_arrow_down_a_z
+
+    // Weather icons (also used for the 1–5 mood score scale)
+    val CLOUD_LIGHTNING = R.drawable.lm_ic_cloud_lightning
+    val CLOUD_RAIN = R.drawable.lm_ic_cloud_rain
+    val CLOUD = R.drawable.lm_ic_cloud
+    val CLOUD_SUN = R.drawable.lm_ic_cloud_sun
+    val SUN = R.drawable.lm_ic_sun
 
     /** The web's icon for a Today life domain by position (domain-icons.ts): Integrity … Tenacity. */
     fun domain(position: Int): Int = when (position) {

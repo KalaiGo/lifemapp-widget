@@ -111,17 +111,21 @@ internal fun Counters(
     tasksCount: Int,
     mailCount: Int,
     mailConnected: Boolean,
+    hasUpcomingEvents: Boolean = false,
+    hasUpcomingTasks: Boolean = false,
     onEvents: () -> Unit,
     onTasks: () -> Unit,
     onMail: () -> Unit,
 ) {
     val t = LocalTok.current
+    val eventsText = if (hasUpcomingEvents) "$eventsCount+" else eventsCount.toString()
+    val tasksText = if (hasUpcomingTasks) "$tasksCount+" else tasksCount.toString()
     Column(Modifier.fillMaxWidth().framed(t, t.card, cut = 8.dp).padding(vertical = 6.dp)) {
         Text(t.s(stringResource(R.string.today_and_you_have)), style = t.heroCaption(10.sp), modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Counter(Modifier.weight(1f), LucideIcons.CALENDAR, eventsCount.toString(), stringResource(R.string.today_events), onEvents)
+            Counter(Modifier.weight(1f), LucideIcons.CALENDAR, eventsText, stringResource(R.string.today_events), onEvents)
             if (t.predator) Box(Modifier.width(1.dp).height(28.dp).background(t.line))
-            Counter(Modifier.weight(1f), LucideIcons.TASKS, tasksCount.toString(), stringResource(R.string.today_tasks), onTasks)
+            Counter(Modifier.weight(1f), LucideIcons.TASKS, tasksText, stringResource(R.string.today_tasks), onTasks)
             if (t.predator) Box(Modifier.width(1.dp).height(28.dp).background(t.line))
             Counter(Modifier.weight(1f), LucideIcons.MAIL, if (mailConnected) mailCount.toString() else "–", stringResource(R.string.today_mail), onMail)
         }
@@ -130,11 +134,29 @@ internal fun Counters(
 
 @Composable
 internal fun Counters(ui: WidgetUi, onEvents: () -> Unit, onTasks: () -> Unit, onMail: () -> Unit) =
-    Counters(ui.eventsCount, ui.tasksCount, ui.mailCount, ui.mailConnected, onEvents, onTasks, onMail)
+    Counters(
+        eventsCount = ui.eventsCount,
+        tasksCount = ui.tasksCount,
+        mailCount = ui.mailCount,
+        mailConnected = ui.mailConnected,
+        hasUpcomingEvents = ui.eventDays.any { it.date.isAfter(ui.today) && it.events.isNotEmpty() },
+        hasUpcomingTasks = ui.tasks.any { it.upcoming },
+        onEvents = onEvents,
+        onTasks = onTasks,
+        onMail = onMail,
+    )
 
 @Composable
 internal fun Counters(ui: MonthlyUi, onEvents: () -> Unit, onTasks: () -> Unit, onMail: () -> Unit) =
-    Counters(ui.eventsCount, ui.tasksCount, ui.mailCount, ui.mailConnected, onEvents, onTasks, onMail)
+    Counters(
+        eventsCount = ui.eventsCount,
+        tasksCount = ui.tasksCount,
+        mailCount = ui.mailCount,
+        mailConnected = ui.mailConnected,
+        onEvents = onEvents,
+        onTasks = onTasks,
+        onMail = onMail,
+    )
 
 @Composable
 private fun Counter(modifier: Modifier, icon: Int, value: String, label: String, onClick: () -> Unit) {
@@ -250,8 +272,10 @@ internal fun QuickActions(onOpenWeb: (String) -> Unit) {
             ActionButton(Modifier.weight(1f), LucideIcons.CONTENT, stringResource(R.string.panel_editor), showLabel = false) { panel.open(PanelMode.EDITOR) }
             ActionButton(Modifier.weight(1f), LucideIcons.RSS, stringResource(R.string.today_feeds), showLabel = false) { panel.open(PanelMode.FEEDS) }
             ActionButton(Modifier.weight(1f), LucideIcons.LINK_2, stringResource(R.string.today_links), showLabel = false) { panel.open(PanelMode.LINKS) }
+            ActionButton(Modifier.weight(1f), LucideIcons.JOURNAL, stringResource(R.string.today_journal), showLabel = false) { panel.open(PanelMode.JOURNAL) }
+        } else {
+            ActionButton(Modifier.weight(1f), LucideIcons.JOURNAL, stringResource(R.string.today_journal), showLabel = false) { onOpenWeb(WebRoutes.JOURNAL) }
         }
-        ActionButton(Modifier.weight(1f), LucideIcons.JOURNAL, stringResource(R.string.today_journal), showLabel = false) { onOpenWeb(WebRoutes.JOURNAL) }
         ActionButton(Modifier.weight(1f), LucideIcons.BUDGET, stringResource(R.string.today_budget), showLabel = false) { onOpenWeb(WebRoutes.BUDGET) }
     }
 }

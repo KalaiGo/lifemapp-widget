@@ -6,6 +6,9 @@ import com.kalai73.lifemapp.widgets.core.data.api.createHttpClient
 import com.kalai73.lifemapp.widgets.core.data.auth.AuthRepository
 import com.kalai73.lifemapp.widgets.core.data.auth.SupabaseAuthApi
 import com.kalai73.lifemapp.widgets.core.data.cache.CacheStore
+import com.kalai73.lifemapp.widgets.core.data.repository.ClinicHistoryRepository
+import com.kalai73.lifemapp.widgets.core.data.repository.CoachRepository
+import com.kalai73.lifemapp.widgets.core.data.repository.DiaryRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.EncryptionRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.FeedRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.ItemRepository
@@ -51,6 +54,19 @@ class LifeMappGraph private constructor(context: Context) {
     val tasks = TaskRepository(api.tasks, cache, userId = ::userId, dataKey = ::dataKey)
     val voice = VoiceRepository(api.voice, dataKey = ::dataKey)
     val feeds = FeedRepository(api.feeds)
+    val diary = DiaryRepository(
+        api.diary,
+        userId = ::userId,
+        dataKey = ::dataKey,
+        encryptionEnabled = { cache.current().snapshot?.settings?.encryptionEnabled == true },
+    )
+    val clinicHistory = ClinicHistoryRepository(
+        api.clinicHistory,
+        userId = ::userId,
+        dataKey = ::dataKey,
+        encryptionEnabled = { cache.current().snapshot?.settings?.encryptionEnabled == true },
+    )
+    val coach = CoachRepository(api.coach, dataKey = ::dataKey)
 
     /** Set by the widget module: re-renders every placed widget from the cache. */
     @Volatile var refreshWidgets: suspend () -> Unit = {}

@@ -97,6 +97,7 @@ internal fun ScoringSection(
     onRate: (Map<String, Int>) -> Unit,
     onHistory: () -> Unit,
     onUnlock: () -> Unit,
+    showBusinessAverage: Boolean = true,
 ) {
     val t = LocalTok.current
     // The domains of the open rating dialog: one (long press) or all of them (average / capsule)
@@ -115,7 +116,7 @@ internal fun ScoringSection(
     ) {
         ScoringHeader(
             average = average ?: 0.0,
-            businessAverage = scoring.businessAverage,
+            businessAverage = scoring.businessAverage.takeIf { showBusinessAverage },
             locked = scoring.locked,
             daysSinceScored = scoring.daysSinceScored,
             showHideAll = scoring.ready && scoring.domains.any { !it.unhidable },
@@ -134,25 +135,46 @@ internal fun ScoringSection(
             val rows = if (t.predator) listOf(scoring.domains.take(5))
             else listOf(scoring.domains.take(2), scoring.domains.drop(2).take(3))
             rows.filter { it.isNotEmpty() }.forEachIndexed { i, row ->
-                Row(
-                    Modifier.fillMaxWidth(if (i == 0 && !t.predator) 0.72f else 1f),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    row.forEachIndexed { j, d ->
-                        // Outer names pin to the row edges so they stay inside the card
-                        val labelAlign = when (j) {
-                            0 -> Alignment.Start
-                            row.lastIndex -> Alignment.End
-                            else -> Alignment.CenterHorizontally
-                        }
-                        DomainScore(
-                            d,
-                            Modifier.weight(1f).then(if (t.predator && j % 2 == 1) Modifier.padding(top = 28.dp) else Modifier),
-                            labelAlign = labelAlign,
-                            onTap = { if (!d.unhidable && scoring.ready) onToggleHidden(d.id) },
-                            onLongPress = { openRating(listOf(d)) },
+                Box(Modifier.fillMaxWidth(if (i == 0 && !t.predator) 0.72f else 1f)) {
+                    if (t.predator && row.size > 1) {
+                        // Dashed HUD trend connectors between adjacent scoring hexagons (e97c0fd0 / d1e57808)
+                        val connectorColor = t.accent.copy(alpha = if (t.dark) 0.55f else 0.45f)
+                        Box(
+                            Modifier.matchParentSize().drawBehind {
+                                val step = size.width / row.size
+                                val evenY = 56.dp.toPx()
+                                val oddY = 84.dp.toPx()
+                                val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                                for (k in 0 until row.lastIndex) {
+                                    val x1 = step * (k + 0.5f)
+                                    val y1 = if (k % 2 == 1) oddY else evenY
+                                    val x2 = step * (k + 1.5f)
+                                    val y2 = if ((k + 1) % 2 == 1) oddY else evenY
+                                    drawLine(connectorColor, Offset(x1, y1), Offset(x2, y2), strokeWidth = 1.5.dp.toPx(), pathEffect = dash)
+                                }
+                            },
                         )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        row.forEachIndexed { j, d ->
+                            // Outer names pin to the row edges so they stay inside the card
+                            val labelAlign = when (j) {
+                                0 -> Alignment.Start
+                                row.lastIndex -> Alignment.End
+                                else -> Alignment.CenterHorizontally
+                            }
+                            DomainScore(
+                                d,
+                                Modifier.weight(1f).then(if (t.predator && j % 2 == 1) Modifier.padding(top = 28.dp) else Modifier),
+                                labelAlign = labelAlign,
+                                onTap = { if (!d.unhidable && scoring.ready) onToggleHidden(d.id) },
+                                onLongPress = { openRating(listOf(d)) },
+                            )
+                        }
                     }
                 }
             }
@@ -401,12 +423,12 @@ internal fun ScoringHeader(
 }
 
 /**
- * How long ago a section was scored (scoring-circles.tsx buildFreshness): fresh today, warn from day 15 or when
- * never scored, due from day 22 or when never scored.
+ * How long ago a section was scored (scoring-circles.tsx buildFreshness):
+ * 0 today · 1 recent (1–14d) · 2 warming (15–21d) · 3 overdue (22–39d) · 4 critical (40+d or never).
  */
 private class Freshness(val days: Int?) {
-    private val urgency = when {
-        days == null -> 3
+    val urgency: Int = when {
+        days == null || days >= 40 -> 4
         days == 0 -> 0
         days <= 14 -> 1
         days <= 21 -> 2
@@ -414,7 +436,7 @@ private class Freshness(val days: Int?) {
     }
     val fresh get() = days == 0
     val warn get() = !fresh && urgency >= 2
-    val due get() = days == null || days >= 22
+    val due get() = urgency >= 3
 }
 
 /** "Not scored", "Today", "3d ago" */
@@ -462,12 +484,11 @@ internal fun AverageBadge(average: Double, businessAverage: Double?, locked: Boo
 }
 
 private val BADGE_W = 116.dp
-private val BADGE_H_BASE = 54.dp
-private val BADGE_BAND_H = 12.dp
+private val BADGE_H = 68.dp
 
 /**
- * Predator: a wide target frame (bold 14dp accent corner brackets over a dashed accent outline) with a reticle
- * watermark behind the numbers, 12dp taller for each scoring-time band. A due scoring turns it amber.
+ * Predator: a flat-top hexagon (frame-lozenge) badge with scoring freshness labels outside
+ * (life clock above, business clock below) scaled by urgency (7b1a89fe / ee302d33).
  */
 @Composable
 private fun PredatorAverageBadge(
@@ -482,76 +503,87 @@ private fun PredatorAverageBadge(
     val t = LocalTok.current
     val accent = if (life.due) Warn else t.accent
     val panel = t.pd.panel
-    val hasBottom = business != null
-    val h = BADGE_H_BASE + BADGE_BAND_H + if (hasBottom) BADGE_BAND_H else 0.dp
     val halo = Shadow(t.pd.well, blurRadius = 8f)
-    Box(
-        modifier.size(BADGE_W, h).drawBehind {
-            val w = size.width
-            val ht = size.height
-            drawRect(panel)
-            // Dashed outline, then the solid corner brackets over it
-            val s = 1.dp.toPx()
-            drawRect(
-                accent.copy(alpha = 0.6f), topLeft = Offset(s / 2, s / 2), size = Size(w - s, ht - s),
-                style = Stroke(s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
-            )
-            val arm = 14.dp.toPx()
-            val bw = 2.dp.toPx()
-            val o = bw / 2
-            fun l(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(accent, Offset(x1, y1), Offset(x2, y2), bw)
-            l(0f, o, arm, o); l(o, 0f, o, arm)
-            l(w, o, w - arm, o); l(w - o, 0f, w - o, arm)
-            l(0f, ht - o, arm, ht - o); l(o, ht, o, ht - arm)
-            l(w, ht - o, w - arm, ht - o); l(w - o, ht, w - o, ht - arm)
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (locked) {
-                    Ic(LucideIcons.LOCK, 24.dp, t.text)
-                } else {
-                    Ic(LucideIcons.USER, 14.dp, t.ink)
-                    Spacer(Modifier.width(4.dp))
-                    val size = if (showBusiness) (if (avgText.length >= 4) 19.sp else 22.sp) else if (avgText.length >= 4) 23.sp else 27.sp
-                    Text(avgText, style = t.label(size, t.text).copy(letterSpacing = 0.sp, shadow = halo, lineHeight = size))
-                    Text(
-                        "/10", style = pdCaptionStyle(10.sp, t.dim, letterSpacing = 0.sp).copy(shadow = halo),
-                        modifier = Modifier.align(Alignment.Bottom).padding(start = 2.dp, bottom = 3.dp),
-                    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PredatorFreshnessTag(life, LucideIcons.USER)
+        Box(
+            modifier.size(BADGE_W, BADGE_H).drawBehind {
+                val w = size.width
+                val h = size.height
+                val cut = 18.dp.toPx().coerceAtMost(w * 0.25f)
+                val hexPath = Path().apply {
+                    moveTo(cut, 0f)
+                    lineTo(w - cut, 0f)
+                    lineTo(w, h / 2f)
+                    lineTo(w - cut, h)
+                    lineTo(cut, h)
+                    lineTo(0f, h / 2f)
+                    close()
                 }
-            }
-            if (showBusiness) {
-                Box(
-                    Modifier.padding(vertical = 2.dp).size(40.dp, 1.dp)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, t.accent.copy(alpha = 0.55f), Color.Transparent))),
-                )
+                drawPath(hexPath, panel)
+                drawPath(hexPath, accent.copy(alpha = 0.85f), style = Stroke(width = 1.5.dp.toPx()))
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Ic(LucideIcons.BRIEFCASE, 14.dp, t.ink)
-                    Spacer(Modifier.width(4.dp))
-                    Text(businessText, style = t.label(17.sp, t.ink).copy(letterSpacing = 0.sp, shadow = halo, lineHeight = 17.sp))
-                    Text(
-                        "/10", style = pdCaptionStyle(9.sp, t.ink.copy(alpha = 0.75f), letterSpacing = 0.sp).copy(shadow = halo),
-                        modifier = Modifier.align(Alignment.Bottom).padding(start = 2.dp, bottom = 2.dp),
+                    if (locked) {
+                        Ic(LucideIcons.LOCK, 24.dp, t.text)
+                    } else {
+                        Ic(LucideIcons.USER, 14.dp, t.ink)
+                        Spacer(Modifier.width(4.dp))
+                        val size = if (showBusiness) (if (avgText.length >= 4) 19.sp else 22.sp) else if (avgText.length >= 4) 24.sp else 28.sp
+                        Text(avgText, style = t.label(size, t.text).copy(letterSpacing = 0.sp, shadow = halo, lineHeight = size))
+                        Text(
+                            "/10", style = pdCaptionStyle(10.sp, t.dim, letterSpacing = 0.sp).copy(shadow = halo),
+                            modifier = Modifier.align(Alignment.Bottom).padding(start = 2.dp, bottom = 3.dp),
+                        )
+                    }
+                }
+                if (showBusiness) {
+                    Box(
+                        Modifier.padding(vertical = 2.dp).size(40.dp, 1.dp)
+                            .background(Brush.horizontalGradient(listOf(Color.Transparent, t.accent.copy(alpha = 0.55f), Color.Transparent))),
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Ic(LucideIcons.BRIEFCASE, 14.dp, t.ink)
+                        Spacer(Modifier.width(4.dp))
+                        Text(businessText, style = t.label(17.sp, t.ink).copy(letterSpacing = 0.sp, shadow = halo, lineHeight = 17.sp))
+                        Text(
+                            "/10", style = pdCaptionStyle(9.sp, t.ink.copy(alpha = 0.75f), letterSpacing = 0.sp).copy(shadow = halo),
+                            modifier = Modifier.align(Alignment.Bottom).padding(start = 2.dp, bottom = 2.dp),
+                        )
+                    }
                 }
             }
         }
-        BadgeBand(life, LucideIcons.USER, Modifier.align(Alignment.TopCenter).padding(top = 2.dp))
-        business?.let { BadgeBand(it, LucideIcons.BRIEFCASE, Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)) }
+        business?.let { PredatorFreshnessTag(it, LucideIcons.BRIEFCASE) }
     }
 }
 
-/** A scoring-time band of the Predator badge: a check when scored today, else the section's icon, and the time. */
+/** Urgency-scaled freshness label positioned outside the Predator hex badge (7b1a89fe). */
 @Composable
-private fun BadgeBand(f: Freshness, icon: Int, modifier: Modifier) {
+private fun PredatorFreshnessTag(f: Freshness, icon: Int) {
     val t = LocalTok.current
-    val ink = if (f.warn) amberInk else t.ink
-    Row(modifier.height(BADGE_BAND_H), verticalAlignment = Alignment.CenterVertically) {
+    val criticalRed = if (t.dark) Color(0xFFF87171) else Color(0xFFDC2626)
+    val ink = when (f.urgency) {
+        0 -> emeraldInk
+        1 -> t.ink
+        2 -> amberInk
+        3 -> Warn
+        else -> criticalRed
+    }
+    val fontSize = when (f.urgency) {
+        0, 1 -> 9.sp
+        2 -> 9.5.sp
+        3 -> 10.sp
+        else -> 11.sp
+    }
+    val weight = if (f.urgency >= 3) FontWeight.ExtraBold else FontWeight.Bold
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Ic(if (f.fresh) LucideIcons.CHECK else icon, 10.dp, ink)
         Spacer(Modifier.width(4.dp))
-        Text(f.short().uppercase(), style = pdCaptionStyle(9.sp, ink).copy(fontWeight = FontWeight.Bold), maxLines = 1)
+        Text(f.short().uppercase(), style = pdCaptionStyle(fontSize, ink).copy(fontWeight = weight), maxLines = 1)
     }
 }
 

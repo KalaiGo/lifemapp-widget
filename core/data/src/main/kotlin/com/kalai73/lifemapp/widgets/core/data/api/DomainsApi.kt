@@ -47,7 +47,7 @@ class DomainsApi internal constructor(client: ApiClient) : ApiArea(client) {
         val domainMeta = blob(d["encryption_metadata"])
 
         val rawSubdomains = d["subdomains"] as? JsonArray ?: JsonArray(emptyList())
-        val topics = rawSubdomains.mapNotNull { subElem ->
+        val sortedTopics = rawSubdomains.mapNotNull { subElem ->
             val s = subElem as? JsonObject ?: return@mapNotNull null
             val subId = text(s["id"]) ?: return@mapNotNull null
             val subPos = (s["position"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() ?: 0
@@ -86,13 +86,21 @@ class DomainsApi internal constructor(client: ApiClient) : ApiArea(client) {
                 id = subId,
                 name = text(s["name"]),
                 encryptedName = selfContained(text(s["encrypted_name"]), subMeta),
-                reminders = position == 1 && (text(s["name"])?.contains("reminder", ignoreCase = true) == true || subPos == 1),
+                reminders = false,
                 collapsed = isCollapsed,
                 count = items.size,
                 items = items,
                 tags = strings(s["tags"]),
             )
         }.sortedBy { it.first }.map { it.second }
+
+        val topics = if (position == 1) {
+            val matchedByName = sortedTopics.any { isRemindersName(it.name) }
+            sortedTopics.mapIndexed { idx, topic ->
+                val isReminders = if (matchedByName) isRemindersName(topic.name) else idx == 0
+                topic.copy(reminders = isReminders, collapsed = topic.collapsed && !isReminders)
+            }
+        } else sortedTopics
 
         val warnings = topics.sumOf { t -> t.items.count { it.warning } }
 
@@ -114,6 +122,13 @@ class DomainsApi internal constructor(client: ApiClient) : ApiArea(client) {
     /** A text[] column: its strings, empty when missing */
     private fun strings(element: kotlinx.serialization.json.JsonElement?): List<String> =
         (element as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }.orEmpty()
+
+    private fun isRemindersName(name: String?): Boolean =
+        name != null && REMINDERS_NAMES.any { name.lowercase().contains(it) }
+
+    private companion object {
+        val REMINDERS_NAMES = listOf("reminders", "recordatorios", "erinnerungen")
+    }
 
     private fun selfContained(value: String?, metadata: JsonObject?): String? {
         if (value == null) return null

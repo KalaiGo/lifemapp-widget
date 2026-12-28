@@ -22,7 +22,7 @@ android {
         minSdk = libs.versions.min.sdk.get().toInt()
         buildConfigField("String", "SUPABASE_URL", "\"${config("lifemapp.supabaseUrl", "LIFEMAPP_SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${config("lifemapp.supabaseAnonKey", "LIFEMAPP_SUPABASE_ANON_KEY")}\"")
-        buildConfigField("String", "WEB_URL", "\"${config("lifemapp.webUrl", "LIFEMAPP_WEB_URL", "https://life-mapp.click")}\"")
+        buildConfigField("String", "WEB_URL", "\"${config("lifemapp.webUrl", "LIFEMAPP_WEB_URL", "https://lifemapp.ch")}\"")
         consumerProguardFiles("consumer-rules.pro")
     }
     buildFeatures { buildConfig = true }

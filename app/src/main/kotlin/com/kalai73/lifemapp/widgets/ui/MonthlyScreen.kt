@@ -103,6 +103,10 @@ fun MonthlyScreen(
     onNavOpenChange: (Boolean) -> Unit = {},
     /** The quick links for the Integrity card's icon bar (Today's list; Monthly has none of its own) */
     quickLinks: List<ShortcutUi> = emptyList(),
+    /** Optional slot rendered inside Integrity right above Reception (Mood Score + admin Coach card) */
+    integrityBeforeReception: (@Composable () -> Unit)? = null,
+    /** Whether the average score badge should show the business average (respects business pillars toggle) */
+    showBusinessAverage: Boolean = true,
     listState: LazyListState = rememberLazyListState(),
 ) {
     val t = rememberTokens()
@@ -229,10 +233,12 @@ fun MonthlyScreen(
                                 onRate = onRateDomains,
                                 onHistory = { onOpenWeb(if (ui.business) WebRoutes.BUSINESS else WebRoutes.MONTHLY) },
                                 onUnlock = onUnlock,
+                                showBusinessAverage = showBusinessAverage,
                             )
                             "locked" -> LockedBanner(onUnlock)
                             "integrity" -> DomainCard(
                                 ui.integrity!!, onOpenWeb, itemHandlers, onToggleTopic,
+                                beforeReceptionContent = integrityBeforeReception,
                                 quickLinks = quickLinks, openLink = openLink,
                             )
                             "trayectory" -> TrayectoryDomainCard(ui.trayectory!!, onOpenWeb, itemHandlers, onToggleTopic)

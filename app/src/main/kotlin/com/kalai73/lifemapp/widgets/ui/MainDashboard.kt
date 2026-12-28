@@ -26,11 +26,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kalai73.lifemapp.widgets.core.model.DashboardTab
 import com.kalai73.lifemapp.widgets.core.model.SyncError
 import com.kalai73.lifemapp.widgets.core.presentation.MonthlyUi
 import com.kalai73.lifemapp.widgets.core.presentation.WidgetUi
+import com.kalai73.lifemapp.widgets.ui.clinic.ClinicHistoryPane
+import com.kalai73.lifemapp.widgets.ui.clinic.ClinicHistoryViewModel
+import com.kalai73.lifemapp.widgets.ui.coach.CoachCard
+import com.kalai73.lifemapp.widgets.ui.coach.CoachPane
+import com.kalai73.lifemapp.widgets.ui.coach.CoachViewModel
+import com.kalai73.lifemapp.widgets.ui.journal.JournalPane
+import com.kalai73.lifemapp.widgets.ui.journal.JournalViewModel
+import com.kalai73.lifemapp.widgets.ui.journal.MoodScoreButton
 import com.kalai73.lifemapp.widgets.ui.sidepanel.LocalPanel
+import com.kalai73.lifemapp.widgets.ui.sidepanel.PanelMode
 import com.kalai73.lifemapp.widgets.ui.sidepanel.SidePanelHost
 import com.kalai73.lifemapp.widgets.ui.sidepanel.SidePanelViewModel
 import com.kalai73.lifemapp.widgets.ui.sidepanel.opener
@@ -62,11 +72,16 @@ fun MainDashboard(
 ) {
     val t = rememberTokens()
     val scope = rememberCoroutineScope()
+    val journalViewModel: JournalViewModel = viewModel()
+    val clinicViewModel: ClinicHistoryViewModel = viewModel()
+    val coachViewModel: CoachViewModel = viewModel()
+    val journalState by journalViewModel.state.collectAsState()
     val activeTab by todayViewModel.activeTab.collectAsState()
-    val isAdmin by todayViewModel.isAdmin.collectAsState()
-    // BUSINESS MAPP: a page once the user has business domains (20–29); admins see it before, to set them up
+    val accountAccess by todayViewModel.accountAccess.collectAsState()
+    val isAdmin = accountAccess.isAdmin
+    // BUSINESS MAPP: gated by subscription tier (business/admin) + user's show_business_mapp_nav toggle (7b1a89fe)
     val hasBusiness = businessUi.hasData && (businessUi.monthlyDomains.isNotEmpty() || businessUi.hiddenMonthlyDomains.isNotEmpty())
-    val showBusiness = hasBusiness || isAdmin
+    val showBusiness = accountAccess.showBusinessTab && (hasBusiness || isAdmin)
     val tabs = if (showBusiness) DASHBOARD_TABS else DASHBOARD_TABS.dropLast(1)
     val pageOf = { tab: DashboardTab -> tabs.indexOf(tab).coerceAtLeast(0) }
     val tabOf = { page: Int -> tabs.getOrElse(page) { DashboardTab.TODAY } }
@@ -99,7 +114,8 @@ fun MainDashboard(
 
     // The floating Nav button's overlay, on the page shown; a swipe to the other page closes it
     var navOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(pagerState.currentPage) { navOpen = false }
+    var quickPanelsOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState.currentPage) { navOpen = false; quickPanelsOpen = false }
 
     // A search pick: the item, for the page it lives on, or the event or task (Today), opened as a widget tap is
     var searchOpen by remember { mutableStateOf(false) }
@@ -136,6 +152,21 @@ fun MainDashboard(
             onSaveCustomTags = todayViewModel::saveCustomTags,
             onDeleteCustomTag = todayViewModel::deleteCustomTag,
         )
+    }
+
+    val integrityTopWidgets: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MoodScoreButton(
+                currentScore = journalState.todayMoodScore,
+                onSelectMood = { score ->
+                    journalViewModel.selectMoodForToday(score)
+                    panelOpener.open(PanelMode.JOURNAL)
+                },
+            )
+            if (isAdmin) {
+                CoachCard(onClick = { panelOpener.open(PanelMode.COACH) })
+            }
+        }
     }
 
     CompositionLocalProvider(LocalPanel provides panelOpener, LocalItemEditing provides todayViewModel.itemEditing, LocalTags provides tagEnv) {
@@ -181,6 +212,8 @@ fun MainDashboard(
                     onEntryOpened = { if (searchEntry != null) searchEntry = null else todayViewModel.entryOpened() },
                     navOpen = navOpen && page == pagerState.currentPage,
                     onNavOpenChange = { navOpen = it },
+                    integrityBeforeReception = integrityTopWidgets,
+                    showBusinessAverage = showBusiness,
                 )
                 DashboardTab.MONTHLY -> MonthlyScreen(
                     ui = monthlyUi,
@@ -214,6 +247,8 @@ fun MainDashboard(
                     onSectionOpened = todayViewModel::sectionOpened,
                     navOpen = navOpen && page == pagerState.currentPage,
                     onNavOpenChange = { navOpen = it },
+                    integrityBeforeReception = integrityTopWidgets,
+                    showBusinessAverage = showBusiness,
                 )
                 DashboardTab.BUSINESS -> MonthlyScreen(
                     ui = businessUi,
@@ -259,14 +294,24 @@ fun MainDashboard(
                 onSelectTab = selectTab,
                 showBusiness = showBusiness,
                 navOpen = navOpen,
-                onToggleNav = { navOpen = !navOpen },
+                onToggleNav = { quickPanelsOpen = false; navOpen = !navOpen },
+                quickPanelsOpen = quickPanelsOpen,
+                onToggleQuickPanels = { navOpen = false; searchOpen = false; quickPanelsOpen = !quickPanelsOpen },
                 searchOpen = searchOpen,
-                onSearch = { navOpen = false; searchOpen = !searchOpen },
-                onOpenSettings = onOpenSettings,
+                onSearch = { navOpen = false; quickPanelsOpen = false; searchOpen = !searchOpen },
                 syncing = syncing,
                 syncError = currentError != null,
                 onReload = todayViewModel::reload,
             )
+            if (quickPanelsOpen) {
+                QuickPanelsOverlay(
+                    isAdmin = isAdmin,
+                    onOpenPanel = { panelOpener.open(it) },
+                    onOpenBudgetWeb = { onOpenWeb(com.kalai73.lifemapp.widgets.core.weblauncher.WebRoutes.BUDGET) },
+                    onOpenSettings = onOpenSettings,
+                    onDismiss = { quickPanelsOpen = false },
+                )
+            }
             if (searchOpen) {
                 SearchDialog(
                     today = todayUi,
@@ -292,6 +337,17 @@ fun MainDashboard(
             openLink = openLink,
             onOpenWeb = onOpenWeb,
             onUnlock = appViewModel::showUnlock,
+            journalPane = { JournalPane(journalViewModel, onUnlock = appViewModel::showUnlock) },
+            healthPane = { ClinicHistoryPane(clinicViewModel, onUnlock = appViewModel::showUnlock) },
+            coachPane = {
+                val coachDomains = listOfNotNull(todayUi.integrity) + todayUi.todayDomains + monthlyUi.monthlyDomains
+                CoachPane(
+                    vm = coachViewModel,
+                    domains = coachDomains.distinctBy { it.domainId },
+                    tasks = todayUi.tasks,
+                    viewMode = if (currentTab == DashboardTab.MONTHLY) "monthly" else "today",
+                )
+            },
         )
         if (tagManagerOpen) {
             TagManagerDialog(

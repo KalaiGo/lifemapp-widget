@@ -77,9 +77,12 @@ object MonthlyPresenter {
         // Tenacity: position 5 (for embedding in Trayectory 10)
         // Trayectory: position 10
         // Monthly domains: positions 11..19
-        // Prefer monthlyDomains (full DomainsApi rows with tags) when available
-        val allDomains = (snapshot.monthlyDomains + listOfNotNull(snapshot.integrity) + snapshot.todayDomains)
-            .distinctBy { it.position }
+        // Prefer monthlyDomains (full DomainsApi rows with tags) when available; filter out retired/deprecated pillars
+        val allDomains = DomainRenames.filterActiveLifeDomains(
+            (snapshot.monthlyDomains + listOfNotNull(snapshot.integrity) + snapshot.todayDomains),
+            nameOf = { it.name ?: key?.let { k -> EncryptedField.decrypt(it.encryptedName, k) } },
+            positionOf = { it.position },
+        ).distinctBy { it.position }
 
         val integrityRaw = allDomains.firstOrNull { it.position == 1 }
         val tenacityRaw = allDomains.firstOrNull { it.position == 5 }

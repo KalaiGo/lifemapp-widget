@@ -11,8 +11,8 @@
 
 
 
-
-journal
+links
+journal 
 budget
 
 
@@ -26,3 +26,6 @@ Transfer, Create task and Properties. Each opens a larger dialog on the web; I c
 
 
 Show tasklists in mobile
+
+
+

@@ -254,8 +254,8 @@ private fun TenacityCollapsibleSection(
                                     onAction = { action -> onItemAction(topic, item, action) },
                                     onToggle = { items.setCollapsed(item.id, !item.collapsed) },
                                 )
-                                if (item.isImage && !item.collapsed) {
-                                    ItemPicture(item, items.loadImage)
+                                if (!item.collapsed) {
+                                    ItemExpandedBody(item, items)
                                 }
                             }
                         }

@@ -5,6 +5,7 @@ import com.kalai73.lifemapp.widgets.core.model.CustomTag
 import com.kalai73.lifemapp.widgets.core.model.Integrity
 import com.kalai73.lifemapp.widgets.core.model.PlanLimits
 import com.kalai73.lifemapp.widgets.core.model.Snapshot
+import com.kalai73.lifemapp.widgets.core.presentation.DomainRenames
 import com.kalai73.lifemapp.widgets.core.presentation.WidgetPresenter
 import java.time.LocalDate
 import java.time.ZoneId
@@ -155,7 +156,12 @@ object SidePanelPresenter {
         snapshot ?: return PanelUi(limits = limits, customTags = tagNames, customTagList = customTagList)
         val encrypted = snapshot.settings.encryptionEnabled
         val source = snapshot.monthlyDomains.ifEmpty { listOfNotNull(snapshot.integrity) + snapshot.todayDomains }
-        val cards = source.distinctBy { it.domainId }.filter { it.position < BUSINESS_MIN_POSITION }.sortedBy { it.position }
+        val active = DomainRenames.filterActiveLifeDomains(
+            source,
+            nameOf = { it.name ?: dataKey?.let { k -> EncryptedField.decrypt(it.encryptedName, k) } },
+            positionOf = { it.position },
+        )
+        val cards = active.distinctBy { it.domainId }.filter { it.position < BUSINESS_MIN_POSITION }.sortedBy { it.position }
         val tree = cards.map { domain(it, dataKey, limits, today, zone) }
         val (links, counts) = extractLinks(tree, titles)
         return PanelUi(
