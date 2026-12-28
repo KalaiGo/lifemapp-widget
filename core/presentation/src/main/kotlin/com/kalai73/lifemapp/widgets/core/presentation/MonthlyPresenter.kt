@@ -126,6 +126,14 @@ object MonthlyPresenter {
                 ItemTags.taskTag(t.labels, customTags) == resolvedFilter &&
                 WidgetPresenter.taskDay(t.segment, t.dueDate?.let(LocalDate::parse), today) == DayKind.TODAY
         }
+        val upcomingEventsCount = snapshot.events.count { e ->
+            runCatching { LocalDate.parse(e.date).isAfter(today) }.getOrDefault(false)
+        }
+        val upcomingTasksCount = snapshot.tasks.count { t ->
+            t.id !in pending &&
+                (resolvedFilter == null || ItemTags.taskTag(t.labels, customTags) == resolvedFilter) &&
+                WidgetPresenter.taskDay(t.segment, t.dueDate?.let(LocalDate::parse), today) != DayKind.TODAY
+        }
 
         return MonthlyUi(
             authState = authState,
@@ -141,6 +149,8 @@ object MonthlyPresenter {
             eventsCount = snapshot.counts.events,
             tasksCount = tasksCount,
             mailCount = snapshot.counts.mail,
+            upcomingEventsCount = upcomingEventsCount,
+            upcomingTasksCount = upcomingTasksCount,
             mailConnected = snapshot.counts.mailConnected,
             mailUrl = snapshot.mail.inboxUrl,
             averageRating = averageRating,

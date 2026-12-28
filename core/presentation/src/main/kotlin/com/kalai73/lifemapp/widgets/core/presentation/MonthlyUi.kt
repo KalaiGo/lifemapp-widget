@@ -28,6 +28,8 @@ data class MonthlyUi(
     val eventsCount: Int,
     val tasksCount: Int,
     val mailCount: Int,
+    val upcomingEventsCount: Int = 0,
+    val upcomingTasksCount: Int = 0,
     val mailConnected: Boolean,
     val mailUrl: String?,
     val averageRating: Double?,

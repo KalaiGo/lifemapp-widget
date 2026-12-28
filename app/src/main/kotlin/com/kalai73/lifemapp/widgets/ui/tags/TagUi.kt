@@ -119,7 +119,7 @@ fun TagBadges(
 }
 
 /**
- * Floating context-tag filter button at the top-left of Today and Monthly (port of `TagFilterButton`),
+ * Floating context-tag filter button at the top-right of Today and Monthly (port of `TagFilterButton`),
  * plus [compact] inline pill variant (`TagFilterPill`, e.g. in the Tasks card header).
  */
 @Composable

@@ -140,10 +140,9 @@ fun TodayScreen(
     LaunchedEffect(hiddenIds) { revealed = revealed intersect hiddenIds }
     val allDomains = (ui.todayDomains + ui.hiddenTodayDomains).sortedBy { it.position }
     val tenacityDomain = allDomains.firstOrNull { it.position == 5 }
-    // When Tenacity is present, Serenity (2), Vitality (3), and Stability (4) embed inside Tenacity (b8e17d60)
+    // Serenity (2), Vitality (3), and Stability (4) also embed inside Tenacity when Tenacity is present
     val embeddedInTenacity = if (tenacityDomain != null) allDomains.filter { it.position in 2..4 } else emptyList()
-    val standaloneDomains = allDomains.filter { it.position !in 2..4 || tenacityDomain == null }
-    val shownDomains = standaloneDomains.filter { it.domainId !in hiddenIds || it.domainId in revealed }
+    val shownDomains = allDomains.filter { it.domainId !in hiddenIds || it.domainId in revealed }
     val keys = buildList {
         add("greeting"); add("date"); add("counters")
         // The weather card carries the average only while there's no scoring section to show it
@@ -173,11 +172,9 @@ fun TodayScreen(
         }
     }
     val openDomain = { domain: IntegrityUi ->
-        // Serenity (2), Vitality (3), and Stability (4) live inside Tenacity when Tenacity is present
-        val target = if (tenacityDomain != null && domain.position in 2..4) tenacityDomain else domain
-        val key = domainKey(target)
-        if (target.domainId in hiddenIds) {
-            revealed = revealed + target.domainId
+        val key = domainKey(domain)
+        if (domain.domainId in hiddenIds) {
+            revealed = revealed + domain.domainId
             pendingScroll = key
         } else if (key in keys) {
             scrollTo(key)

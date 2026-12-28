@@ -111,23 +111,21 @@ internal fun Counters(
     tasksCount: Int,
     mailCount: Int,
     mailConnected: Boolean,
-    hasUpcomingEvents: Boolean = false,
-    hasUpcomingTasks: Boolean = false,
+    upcomingEventsCount: Int = 0,
+    upcomingTasksCount: Int = 0,
     onEvents: () -> Unit,
     onTasks: () -> Unit,
     onMail: () -> Unit,
 ) {
     val t = LocalTok.current
-    val eventsText = if (hasUpcomingEvents) "$eventsCount+" else eventsCount.toString()
-    val tasksText = if (hasUpcomingTasks) "$tasksCount+" else tasksCount.toString()
     Column(Modifier.fillMaxWidth().framed(t, t.card, cut = 8.dp).padding(vertical = 6.dp)) {
         Text(t.s(stringResource(R.string.today_and_you_have)), style = t.heroCaption(10.sp), modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Counter(Modifier.weight(1f), LucideIcons.CALENDAR, eventsText, stringResource(R.string.today_events), onEvents)
+            Counter(Modifier.weight(1f), LucideIcons.CALENDAR, eventsCount.toString(), stringResource(R.string.today_events), upcomingEventsCount, onEvents)
             if (t.predator) Box(Modifier.width(1.dp).height(28.dp).background(t.line))
-            Counter(Modifier.weight(1f), LucideIcons.TASKS, tasksText, stringResource(R.string.today_tasks), onTasks)
+            Counter(Modifier.weight(1f), LucideIcons.TASKS, tasksCount.toString(), stringResource(R.string.today_tasks), upcomingTasksCount, onTasks)
             if (t.predator) Box(Modifier.width(1.dp).height(28.dp).background(t.line))
-            Counter(Modifier.weight(1f), LucideIcons.MAIL, if (mailConnected) mailCount.toString() else "–", stringResource(R.string.today_mail), onMail)
+            Counter(Modifier.weight(1f), LucideIcons.MAIL, if (mailConnected) mailCount.toString() else "–", stringResource(R.string.today_mail), onClick = onMail)
         }
     }
 }
@@ -139,8 +137,8 @@ internal fun Counters(ui: WidgetUi, onEvents: () -> Unit, onTasks: () -> Unit, o
         tasksCount = ui.tasksCount,
         mailCount = ui.mailCount,
         mailConnected = ui.mailConnected,
-        hasUpcomingEvents = ui.eventDays.any { it.date.isAfter(ui.today) && it.events.isNotEmpty() },
-        hasUpcomingTasks = ui.tasks.any { it.upcoming },
+        upcomingEventsCount = ui.eventDays.filter { it.date.isAfter(ui.today) }.sumOf { it.events.size },
+        upcomingTasksCount = ui.tasks.count { it.upcoming },
         onEvents = onEvents,
         onTasks = onTasks,
         onMail = onMail,
@@ -153,24 +151,44 @@ internal fun Counters(ui: MonthlyUi, onEvents: () -> Unit, onTasks: () -> Unit, 
         tasksCount = ui.tasksCount,
         mailCount = ui.mailCount,
         mailConnected = ui.mailConnected,
+        upcomingEventsCount = ui.upcomingEventsCount,
+        upcomingTasksCount = ui.upcomingTasksCount,
         onEvents = onEvents,
         onTasks = onTasks,
         onMail = onMail,
     )
 
 @Composable
-private fun Counter(modifier: Modifier, icon: Int, value: String, label: String, onClick: () -> Unit) {
+private fun Counter(
+    modifier: Modifier,
+    icon: Int,
+    value: String,
+    label: String,
+    upcomingCount: Int = 0,
+    onClick: () -> Unit,
+) {
     val t = LocalTok.current
-    // Icon, number and label on one line, the label right after its number (as on the widget)
-    Row(
-        modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    Column(
+        modifier.clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Ic(icon, 16.dp, t.ink)
-        Spacer(Modifier.width(5.dp))
-        Text(value, style = if (t.predator) t.label(20.sp, t.text) else t.body(20.sp, t.text, FontWeight.Bold), maxLines = 1)
-        Spacer(Modifier.width(5.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Ic(icon, 16.dp, t.ink)
+            Spacer(Modifier.width(5.dp))
+            Text(value, style = if (t.predator) t.label(20.sp, t.text) else t.body(20.sp, t.text, FontWeight.Bold), maxLines = 1)
+            if (upcomingCount > 0) {
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "+$upcomingCount",
+                    style = if (t.predator) t.caption(11.sp, t.dim) else t.body(12.sp, t.dim, FontWeight.Medium),
+                    maxLines = 1,
+                )
+            }
+        }
         Text(t.s(label), style = if (t.predator) t.caption(10.sp) else t.body(11.sp, t.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

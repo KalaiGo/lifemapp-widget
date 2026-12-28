@@ -281,12 +281,20 @@ fun MainDashboard(
         }
 
         CompositionLocalProvider(LocalTok provides t) {
-            if (todayUi.hasData && (currentTab == DashboardTab.TODAY || currentTab == DashboardTab.MONTHLY)) {
-                TagFilterDropdown(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .padding(top = 8.dp, start = 12.dp),
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 12.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (todayUi.hasData && (currentTab == DashboardTab.TODAY || currentTab == DashboardTab.MONTHLY)) {
+                    TagFilterDropdown()
+                }
+                FloatingSidePanelButton(
+                    open = quickPanelsOpen,
+                    onClick = { navOpen = false; searchOpen = false; quickPanelsOpen = !quickPanelsOpen },
                 )
             }
             DashboardFloatingBars(
@@ -295,8 +303,6 @@ fun MainDashboard(
                 showBusiness = showBusiness,
                 navOpen = navOpen,
                 onToggleNav = { quickPanelsOpen = false; navOpen = !navOpen },
-                quickPanelsOpen = quickPanelsOpen,
-                onToggleQuickPanels = { navOpen = false; searchOpen = false; quickPanelsOpen = !quickPanelsOpen },
                 searchOpen = searchOpen,
                 onSearch = { navOpen = false; quickPanelsOpen = false; searchOpen = !searchOpen },
                 syncing = syncing,

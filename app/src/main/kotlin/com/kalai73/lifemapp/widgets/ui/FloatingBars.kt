@@ -63,7 +63,7 @@ internal val FLOATING_BARS_CLEARANCE: Dp = 112.dp
 
 /**
  * The web's bottom floating bars (main-layout.tsx), stacked and centered: the actions pill (navigation overlay,
- * quick panels, search | voice, reminder, reload) over the page pill (TODAY, MONTHLY, and BUSINESS when the user has it).
+ * search | voice, reminder, reload) over the page pill (TODAY, MONTHLY, and BUSINESS when the user has it).
  */
 @Composable
 internal fun BoxScope.DashboardFloatingBars(
@@ -73,8 +73,6 @@ internal fun BoxScope.DashboardFloatingBars(
     showBusiness: Boolean,
     navOpen: Boolean,
     onToggleNav: () -> Unit,
-    quickPanelsOpen: Boolean = false,
-    onToggleQuickPanels: () -> Unit = {},
     searchOpen: Boolean,
     onSearch: () -> Unit,
     /** Reload, right of the reminder button: a spinner while syncing, red after a failed sync */
@@ -98,8 +96,6 @@ internal fun BoxScope.DashboardFloatingBars(
         ) {
             val nav = stringResource(R.string.today_nav)
             BarButton(if (navOpen) LucideIcons.CLOSE else LucideIcons.NAVIGATION, nav, active = navOpen, onClick = onToggleNav)
-            val panelsLabel = stringResource(R.string.quick_panels_open)
-            BarButton(if (quickPanelsOpen) LucideIcons.CLOSE else LucideIcons.PANEL, panelsLabel, active = quickPanelsOpen, onClick = onToggleQuickPanels)
             val search = stringResource(R.string.search_open)
             BarButton(if (searchOpen) LucideIcons.CLOSE else LucideIcons.SEARCH, search, active = searchOpen, onClick = onSearch)
             Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 20.dp).background(t.line))
@@ -139,6 +135,46 @@ private val Amber600 = Color(0xFFD97706)
 private val Amber400 = Color(0xFFFBBF24)
 
 /**
+ * Independent floating side-panel / quick-panels toggle button, displayed beneath the floating context button
+ * at the top-right of the dashboard.
+ */
+@Composable
+internal fun FloatingSidePanelButton(
+    open: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val t = LocalTok.current
+    val desc = stringResource(R.string.quick_panels_open)
+    val shape: Shape = if (t.predator) pdChamferShape(6.dp) else RoundedCornerShape(50)
+    val bg = when {
+        open -> t.accent
+        t.predator -> t.pd.panel
+        t.dark -> Color(0xFF0A0A0A)
+        else -> Color.White
+    }
+    val borderColor = when {
+        open -> t.accent
+        t.predator -> t.pd.edge
+        else -> t.line
+    }
+    val tint = if (open) t.onAccent else t.text
+
+    Box(
+        modifier
+            .let { if (!t.predator) it.shadow(6.dp, shape, clip = false) else it }
+            .size(36.dp)
+            .clip(shape)
+            .background(bg, shape)
+            .border(1.5.dp, borderColor, shape)
+            .clickable(onClickLabel = desc, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Ic(if (open) LucideIcons.CLOSE else LucideIcons.PANEL, 17.dp, tint, desc)
+    }
+}
+
+/**
  * Grouped Quick Panels overlay (370ceca3 / 62d8d580): Workspace (Editor, Feeds, Links),
  * Trackers (Journal, Health, Alerts, Budget [web], plus Coach for admins), and Utilities (Settings).
  */
@@ -156,8 +192,8 @@ internal fun BoxScope.QuickPanelsOverlay(
             .clickable(onClick = onDismiss),
     )
     Column(
-        Modifier.align(Alignment.BottomCenter)
-            .padding(bottom = FLOATING_BARS_CLEARANCE, start = 16.dp, end = 16.dp)
+        Modifier.align(Alignment.Center)
+            .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .pill(t)
             .padding(14.dp),
