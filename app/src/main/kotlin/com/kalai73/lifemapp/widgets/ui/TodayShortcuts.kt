@@ -61,7 +61,7 @@ internal fun ShortcutsSection(
         showHeader = false,
         topPadding = if (embedded) 0.dp else 32.dp,
     ) {
-        SubHeader(LucideIcons.MAIL, stringResource(R.string.today_mail), count = null) { openLink(ui.mailUrl ?: WebRoutes.MAIL) }
+        SubHeader(LucideIcons.MAIL, stringResource(R.string.today_mail), count = null, top = 0.dp) { openLink(ui.mailUrl ?: WebRoutes.MAIL) }
         MailBody(ui, openLink, onOpenWeb)
         if (ui.driveLinks.isNotEmpty()) {
             SubHeader(LucideIcons.FOLDER, stringResource(R.string.today_drive), count = null, top = SUB_HEADER_GAP) { openLink(ui.driveLinks.first().url) }
@@ -91,23 +91,23 @@ internal fun ShortcutGrid(shortcuts: List<ShortcutUi>, openLink: (String) -> Uni
     }
 }
 
-/** Space above the Drive and Links sub-headers, which follow content (Mail sits right under the section title). */
-private val SUB_HEADER_GAP = 24.dp
+/** Space above the Drive sub-header, which follows Mail content. */
+private val SUB_HEADER_GAP = 16.dp
 
-/** A divider line above, small icon and label in the ink color, an optional count and "+". */
+/** Small icon and label in the ink color, an optional count and "+". */
 @Composable
 private fun SubHeader(icon: Int, title: String, count: Int?, onAdd: (() -> Unit)? = null, top: Dp = 12.dp, onClick: () -> Unit) {
     val t = LocalTok.current
-    Column(Modifier.fillMaxWidth().padding(top = top, bottom = 2.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(t.line))
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ic(icon, 13.dp, t.ink)
-            Spacer(Modifier.width(6.dp))
-            Text(t.s(title), style = if (t.predator) t.label(13.sp) else t.body(13.sp, t.ink, FontWeight.Bold), maxLines = 1)
-            if (count != null) Text("$count", style = t.caption(11.sp), modifier = Modifier.padding(start = 6.dp))
-            if (onAdd != null) {
-                Box(Modifier.size(28.dp).clickable(onClick = onAdd), contentAlignment = Alignment.Center) { Ic(LucideIcons.ADD, 14.dp, t.dim) }
-            }
+    Row(
+        Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ic(icon, 13.dp, t.ink)
+        Spacer(Modifier.width(6.dp))
+        Text(t.s(title), style = if (t.predator) t.label(13.sp) else t.body(13.sp, t.ink, FontWeight.Bold), maxLines = 1)
+        if (count != null) Text("$count", style = t.caption(11.sp), modifier = Modifier.padding(start = 6.dp))
+        if (onAdd != null) {
+            Box(Modifier.size(28.dp).clickable(onClick = onAdd), contentAlignment = Alignment.Center) { Ic(LucideIcons.ADD, 14.dp, t.dim) }
         }
     }
 }
@@ -116,11 +116,18 @@ private fun SubHeader(icon: Int, title: String, count: Int?, onAdd: (() -> Unit)
 @Composable
 private fun DriveBody(ui: WidgetUi, openLink: (String) -> Unit) {
     val t = LocalTok.current
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        ui.driveLinks.take(3).forEach { link ->
-            Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ui.driveLinks.take(3).forEachIndexed { index, link ->
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (t.predator) {
+                    NumberBadge(index + 1, size = 18.dp)
+                    Spacer(Modifier.width(4.dp))
+                }
                 Row(
-                    Modifier.fillMaxWidth().framed(t, if (t.predator) t.pd.panel else t.card, edge = if (t.predator) t.pd.edge else t.card)
+                    Modifier.weight(1f).framed(t, if (t.predator) t.pd.panel else t.card, edge = if (t.predator) t.pd.edge else t.card)
                         .clickable { openLink(link.url) }.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -181,12 +188,6 @@ private fun InboxRow(ui: WidgetUi, openLink: (String) -> Unit, modifier: Modifie
             .clickable { openLink(ui.mailUrl ?: WebRoutes.MAIL) }.padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (t.predator) {
-            Bar(t.accent, 20.dp)
-            Spacer(Modifier.width(8.dp))
-        }
-        Ic(LucideIcons.INBOX, 16.dp, if (unread) t.accent else t.dim)
-        Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.today_inbox), style = t.body(14.sp, t.text, FontWeight.Bold), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(8.dp))
         // Unread count, right after the label: accent parallelogram when there is unread mail, framed panel otherwise
@@ -219,11 +220,7 @@ private fun MailTagRow(tag: MailTagUi, number: Int, openLink: (String) -> Unit, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NumberBadge(number, size = 18.dp)
-        Spacer(Modifier.width(4.dp))
-        Bar(tint, 18.dp)
-        Spacer(Modifier.width(5.dp))
-        Ic(LucideIcons.resolve(tag.icon) ?: LucideIcons.MAIL, 14.dp, if (inbox && unread) t.accent else t.dim)
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
             tag.name ?: stringResource(R.string.today_mail_today),
             style = t.body(13.sp, t.text, if (inbox) FontWeight.Bold else FontWeight.SemiBold),

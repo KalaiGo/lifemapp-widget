@@ -148,11 +148,22 @@ fun MonthlyScreen(
     var pendingScroll by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(pendingScroll, keys) {
         val key = pendingScroll ?: return@LaunchedEffect
-        if (key in keys) { pendingScroll = null; listState.animateScrollToItem(keys.indexOf(key)) }
+        if (key in keys) {
+            // Run in the screen's scope: clearing pendingScroll cancels this effect
+            scrollTo(key)
+            pendingScroll = null
+        }
     }
     val openDomain = { domain: IntegrityUi ->
-        if (domain.domainId in hiddenIds) revealed = revealed + domain.domainId
-        pendingScroll = domainKey(domain)
+        val key = domainKey(domain)
+        if (domain.domainId in hiddenIds) {
+            revealed = revealed + domain.domainId
+            pendingScroll = key
+        } else if (key in keys) {
+            scrollTo(key)
+        } else {
+            pendingScroll = key
+        }
     }
 
     LaunchedEffect(openSection, keys) {

@@ -166,11 +166,24 @@ fun TodayScreen(
     var pendingScroll by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(pendingScroll, keys) {
         val key = pendingScroll ?: return@LaunchedEffect
-        if (key in keys) { pendingScroll = null; listState.animateScrollToItem(keys.indexOf(key)) }
+        if (key in keys) {
+            // Run in the screen's scope: clearing pendingScroll cancels this effect
+            scrollTo(key)
+            pendingScroll = null
+        }
     }
     val openDomain = { domain: IntegrityUi ->
-        if (domain.domainId in hiddenIds) revealed = revealed + domain.domainId
-        pendingScroll = domainKey(domain)
+        // Serenity (2), Vitality (3), and Stability (4) live inside Tenacity when Tenacity is present
+        val target = if (tenacityDomain != null && domain.position in 2..4) tenacityDomain else domain
+        val key = domainKey(target)
+        if (target.domainId in hiddenIds) {
+            revealed = revealed + target.domainId
+            pendingScroll = key
+        } else if (key in keys) {
+            scrollTo(key)
+        } else {
+            pendingScroll = key
+        }
     }
 
     // A widget section tap: scroll there once Today has it (Integrity only while the user has one)

@@ -22,8 +22,8 @@ import androidx.glance.color.ColorProvider as DayNight
  */
 class WidgetColors(
     val mode: ThemeMode,
-    private val lightSurface: Color,
-    private val darkSurface: Color,
+    internal val lightSurface: Color,
+    internal val darkSurface: Color,
 ) {
     fun of(day: Color, night: Color): ColorProvider = when (mode) {
         ThemeMode.SYSTEM -> DayNight(day = day, night = night)

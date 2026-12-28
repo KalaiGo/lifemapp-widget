@@ -113,7 +113,7 @@ private fun ScoringBanner(scoring: ScoringUi, average: Double?) {
                     ?: if (d.position == 1) context.getString(R.string.integrity) else DEFAULT_DOMAIN_NAMES[d.position].orEmpty()
                 cell(GlanceModifier.defaultWeight(), name.take(SHORT_NAME_LENGTH), if (d.hidden) pd?.faint ?: GlanceTheme.colors.outline else dim) {
                     // Locked (null): an empty badge with a dash; unrated (0): the empty badge with 0, as the domain card
-                    RatingBadge(d.rating ?: 0, label = d.rating?.toString() ?: "–")
+                    RatingBadge(d.rating ?: 0, label = d.rating?.toString() ?: "–", dimmed = d.hidden)
                 }
             }
             average?.let { avg ->

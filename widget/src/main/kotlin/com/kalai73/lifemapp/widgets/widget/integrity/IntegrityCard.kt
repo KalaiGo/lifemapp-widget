@@ -46,6 +46,7 @@ import com.kalai73.lifemapp.widgets.core.designsystem.ColorContrast
 import com.kalai73.lifemapp.widgets.core.designsystem.LucideIcons
 import com.kalai73.lifemapp.widgets.core.designsystem.PdDrawables
 import com.kalai73.lifemapp.widgets.core.designsystem.PdShape
+import com.kalai73.lifemapp.widgets.core.designsystem.PredatorColors
 import com.kalai73.lifemapp.widgets.widget.R
 import com.kalai73.lifemapp.widgets.widget.LifeMappWidgets
 import com.kalai73.lifemapp.widgets.widget.common.Icon
@@ -144,6 +145,44 @@ private fun onRamp(rating: Int): ColorProvider {
     )
 }
 
+/** Moves [color] [amount] of the way to its gray (CSS grayscale), opaque. */
+private fun desaturate(color: Color, amount: Float): Color {
+    val l = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+    return Color(
+        red = color.red + (l - color.red) * amount,
+        green = color.green + (l - color.green) * amount,
+        blue = color.blue + (l - color.blue) * amount,
+    )
+}
+
+/** Dimmed ramp fill for hidden domains: 35% grayscale blended 45% over the surface, opaque (matches the app). */
+private fun dimmedRampColor(i: Int, dark: Boolean, surface: Color): Color {
+    val k = minOf(i, 7)
+    val base = Color((if (dark) RampDark else RampLight)[k])
+    return PredatorColors.mix(surface, desaturate(base, 0.35f), 0.45f)
+}
+
+@Composable
+private fun dimmedRamp(i: Int): ColorProvider {
+    val colors = LocalWidgetColors.current
+    return colors.of(
+        day = dimmedRampColor(i, dark = false, surface = colors.lightSurface),
+        night = dimmedRampColor(i, dark = true, surface = colors.darkSurface),
+    )
+}
+
+@Composable
+private fun onDimmedRamp(rating: Int): ColorProvider {
+    val colors = LocalWidgetColors.current
+    val k = (rating - 1).coerceIn(0, 7)
+    val dayFill = dimmedRampColor(k, dark = false, surface = colors.lightSurface)
+    val nightFill = dimmedRampColor(k, dark = true, surface = colors.darkSurface)
+    return colors.of(
+        day = PredatorColors.mix(dayFill, ColorContrast.onFill(dayFill), 0.7f),
+        night = PredatorColors.mix(nightFill, ColorContrast.onFill(nightFill), 0.7f),
+    )
+}
+
 /** --pd-warn and its ink, the same amber on every scheme */
 private val Warn = Color(0xFFF59E0B)
 private val WarnOn = ColorProvider(Color(0xFF1A1004))
@@ -192,19 +231,29 @@ private fun IntegrityHeader(integrity: IntegrityUi, section: String) {
 }
 
 @Composable
-internal fun RatingBadge(rating: Int, label: String = "$rating") {
+internal fun RatingBadge(rating: Int, label: String = "$rating", dimmed: Boolean = false) {
     val pd = LocalPd.current
-    val fill = if (rating > 0) ramp(rating - 1) else pd?.well ?: GlanceTheme.colors.surfaceVariant
+    val fill = when {
+        rating <= 0 -> pd?.well ?: GlanceTheme.colors.surfaceVariant
+        dimmed -> dimmedRamp(rating - 1)
+        else -> ramp(rating - 1)
+    }
+    val textColor = when {
+        rating > 0 && dimmed -> onDimmedRamp(rating)
+        rating > 0 -> onRamp(rating)
+        dimmed -> pd?.faint ?: GlanceTheme.colors.outline
+        else -> pd?.dim ?: GlanceTheme.colors.onSurfaceVariant
+    }
     if (pd != null) {
-        PdHex(22.dp, edge = pd.edge2, fill = fill) {
-            Text(label, style = numberStyle(11.sp, color = if (rating > 0) onRamp(rating) else pd.dim), maxLines = 1)
+        PdHex(22.dp, edge = if (dimmed) pd.edge else pd.edge2, fill = fill) {
+            Text(label, style = numberStyle(11.sp, color = textColor), maxLines = 1)
         }
     } else {
         Box(
             modifier = GlanceModifier.size(24.dp).cornerRadius(12.dp).background(fill),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = textStyle(size = 12.sp, weight = FontWeight.Bold, color = if (rating > 0) onRamp(rating) else GlanceTheme.colors.onSurfaceVariant), maxLines = 1)
+            Text(label, style = textStyle(size = 12.sp, weight = FontWeight.Bold, color = textColor), maxLines = 1)
         }
     }
 }

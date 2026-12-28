@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -127,9 +128,64 @@ private fun DayHeader(label: String, emphasized: Boolean = false) {
 }
 
 @Composable
-internal fun EmptyLine(text: String, onClick: () -> Unit) {
+internal fun EmptyLine(
+    text: String,
+    icon: Int? = null,
+    compact: Boolean = false,
+    onClick: () -> Unit,
+) {
     val t = LocalTok.current
-    Text(text, style = t.body(13.sp, t.dim), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp))
+    val fill = if (t.predator) t.pd.well.copy(alpha = 0.65f) else t.well.copy(alpha = 0.5f)
+    val edge = t.line.copy(alpha = 0.6f)
+    val surfaceModifier = Modifier.fillMaxWidth()
+        .padding(vertical = if (compact) 4.dp else 8.dp)
+        .framed(t, fill, edge = edge, cut = 8.dp)
+        .let { if (t.predator && !compact) it.bracketCorners(t.pd.edge2, arm = 6.dp, stroke = 1.dp, tick = 0.dp) else it }
+        .clickable(onClick = onClick)
+
+    if (compact) {
+        Row(
+            surfaceModifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Ic(icon, 14.dp, t.dim.copy(alpha = 0.8f))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                if (t.predator) t.s(text) else text,
+                style = if (t.predator) t.caption(11.sp, t.dim) else t.body(12.sp, t.dim, FontWeight.Medium),
+                textAlign = TextAlign.Center,
+            )
+        }
+    } else {
+        Column(
+            surfaceModifier.padding(horizontal = 14.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (icon != null) {
+                if (t.predator) {
+                    Hex(34.dp, edge = t.accent.copy(alpha = 0.55f), fill = t.pd.accentTint) {
+                        Ic(icon, 16.dp, t.accent)
+                    }
+                } else {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(t.tint.copy(alpha = 0.7f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Ic(icon, 16.dp, t.onTint)
+                    }
+                }
+            }
+            Text(
+                if (t.predator) t.s(text) else text,
+                style = if (t.predator) t.label(12.sp, t.dim) else t.body(13.sp, t.dim, FontWeight.Medium),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 /** Today's entries of the Calendar and Tasks widgets: bare Predator target reticle (transparent fill) around the rows. */
@@ -151,8 +207,8 @@ internal fun EventsSection(ui: WidgetUi, onOpenEvent: (EventUi) -> Unit, onOpenW
     val t = LocalTok.current
     WidgetCard(stringResource(R.string.today_events), LucideIcons.CALENDAR, rule = true, onTitle = { onOpenWeb(WebRoutes.EVENTS) }) {
         when {
-            !ui.calendarConnected && ui.hasData -> EmptyLine(stringResource(R.string.today_not_connected)) { onOpenWeb(WebRoutes.SETTINGS) }
-            days.none { it.events.isNotEmpty() } -> EmptyLine(stringResource(R.string.today_no_events)) { onOpenWeb(WebRoutes.EVENTS) }
+            !ui.calendarConnected && ui.hasData -> EmptyLine(stringResource(R.string.today_not_connected), icon = LucideIcons.CALENDAR) { onOpenWeb(WebRoutes.SETTINGS) }
+            days.none { it.events.isNotEmpty() } -> EmptyLine(stringResource(R.string.today_no_events), icon = LucideIcons.CALENDAR) { onOpenWeb(WebRoutes.EVENTS) }
             else -> {
                 // Events are numbered across days (1, 2, 3 today, 4, 5 tomorrow), as on the web
                 var offset = 0
@@ -160,7 +216,7 @@ internal fun EventsSection(ui: WidgetUi, onOpenEvent: (EventUi) -> Unit, onOpenW
                     DayHeader(dayName(day))
                     if (day.events.isEmpty()) {
                         val empty = if (day.kind == DayKind.TOMORROW) R.string.today_no_events_tomorrow else R.string.today_no_events
-                        EmptyLine(stringResource(empty)) { onOpenWeb(WebRoutes.EVENTS) }
+                        EmptyLine(stringResource(empty), icon = LucideIcons.CALENDAR, compact = true) { onOpenWeb(WebRoutes.EVENTS) }
                     } else if (day.kind == DayKind.TODAY) {
                         val start = offset
                         TodayEntriesFrame {
@@ -263,14 +319,14 @@ internal fun TasksSection(ui: WidgetUi, onComplete: (String) -> Unit, onOpenTask
             Text(stringResource(R.string.today_failed_completion), style = t.body(12.sp, t.destructive), modifier = Modifier.padding(vertical = 4.dp))
         }
         if (ui.tasks.isEmpty()) {
-            EmptyLine(stringResource(R.string.today_no_tasks)) { onOpenWeb(WebRoutes.TASKS) }
+            EmptyLine(stringResource(R.string.today_no_tasks), icon = LucideIcons.CHECK_ON) { onOpenWeb(WebRoutes.TASKS) }
         } else {
             // Segmented as on the web's Task List Widget: TODAY, TOMORROW, UPCOMING, numbered across them.
             // Today always gets its divider; its rows sit inside TodayEntriesFrame (Predator target reticle).
             val tomorrowSlot = ui.tasks.indexOfFirst { it.day != DayKind.TODAY }.let { if (it == -1) ui.tasks.size else it }
             DayHeader(taskDayName(DayKind.TODAY), emphasized = true)
             if (tomorrowSlot == 0) {
-                EmptyLine(stringResource(R.string.today_no_tasks)) { onOpenWeb(WebRoutes.TASKS) }
+                EmptyLine(stringResource(R.string.today_no_tasks), icon = LucideIcons.CHECK_ON, compact = true) { onOpenWeb(WebRoutes.TASKS) }
             } else {
                 TodayEntriesFrame {
                     for (i in 0 until tomorrowSlot) {
@@ -283,7 +339,7 @@ internal fun TasksSection(ui: WidgetUi, onComplete: (String) -> Unit, onOpenTask
                 (ui.tasks.any { it.day == DayKind.OTHER } || ui.tasks.size < SNAPSHOT_MAX_TASKS)
             if (tomorrowEmpty) {
                 DayHeader(taskDayName(DayKind.TOMORROW), emphasized = true)
-                EmptyLine(stringResource(R.string.today_no_tasks_tomorrow)) { onOpenWeb(WebRoutes.TASKS) }
+                EmptyLine(stringResource(R.string.today_no_tasks_tomorrow), icon = LucideIcons.CHECK_ON, compact = true) { onOpenWeb(WebRoutes.TASKS) }
             }
             for (i in tomorrowSlot until ui.tasks.size) {
                 val task = ui.tasks[i]
@@ -304,7 +360,7 @@ private fun taskDayName(day: DayKind): String = when (day) {
     DayKind.OTHER -> stringResource(R.string.today_day_later)
 }
 
-/** Numbered hex, task tier color bar, checkbox, title with provider tag, then due date. Days after today are faded. */
+/** Checkbox, numbered hex, task tier color bar, title with provider tag, then due date. Days after today are faded. */
 @Composable
 private fun TaskRow(task: TaskUi, number: Int, onComplete: (String) -> Unit, onOpen: () -> Unit) {
     val t = LocalTok.current
@@ -318,21 +374,22 @@ private fun TaskRow(task: TaskUi, number: Int, onComplete: (String) -> Unit, onO
     val tagLabel = task.tagLabel
     val tagColor = LifeMappColors.parseHex(task.tagColor) ?: Color(0xFF10B981)
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Completion checkbox (LIFE MAPP tasks only) at the first position, or a gap of the same width
+        if (task.completable) {
+            Box(Modifier.size(36.dp).clickable { onComplete(task.id) }, contentAlignment = Alignment.Center) {
+                Ic(
+                    if (t.predator) PdDrawables.CHECK_SQUARE else LucideIcons.CHECK_OFF, 20.dp,
+                    priority ?: muted, stringResource(R.string.today_complete_task),
+                )
+            }
+        } else {
+            Spacer(Modifier.width(36.dp))
+        }
         NumberBadge(number, faded = upcoming)
         Spacer(Modifier.width(6.dp))
         Row(Modifier.weight(1f).framed(t, t.row).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Bar(barColor, 30.dp)
-            // Completion checkbox (LIFE MAPP tasks only), or a gap of the same width
-            if (task.completable) {
-                Box(Modifier.size(40.dp).clickable { onComplete(task.id) }, contentAlignment = Alignment.Center) {
-                    Ic(
-                        if (t.predator) PdDrawables.CHECK_SQUARE else LucideIcons.CHECK_OFF, 20.dp,
-                        priority ?: muted, stringResource(R.string.today_complete_task),
-                    )
-                }
-            } else {
-                Spacer(Modifier.width(40.dp))
-            }
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
