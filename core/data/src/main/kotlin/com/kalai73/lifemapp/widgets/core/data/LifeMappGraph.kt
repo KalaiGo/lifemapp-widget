@@ -12,6 +12,7 @@ import com.kalai73.lifemapp.widgets.core.data.repository.DiaryRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.EncryptionRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.FeedRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.ItemRepository
+import com.kalai73.lifemapp.widgets.core.data.repository.QuickLinksRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.ScoringRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.SnapshotRepository
 import com.kalai73.lifemapp.widgets.core.data.repository.TaskRepository
@@ -44,6 +45,7 @@ class LifeMappGraph private constructor(context: Context) {
 
     val scoring = ScoringRepository(api.scoring, cache, userId = ::userId, dataKey = ::dataKey)
     val items = ItemRepository(api.items, cache, dataKey = ::dataKey, userId = ::userId)
+    val quickLinks = QuickLinksRepository(api.domains, cache, userId = ::userId, dataKey = ::dataKey)
     val snapshots = SnapshotRepository(
         api.snapshots,
         cache,

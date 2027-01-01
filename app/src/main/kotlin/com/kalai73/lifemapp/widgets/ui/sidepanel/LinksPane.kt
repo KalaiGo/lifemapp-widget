@@ -46,22 +46,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kalai73.lifemapp.widgets.R
+import com.kalai73.lifemapp.widgets.core.designsystem.LifeMappColors
 import com.kalai73.lifemapp.widgets.core.designsystem.LucideIcons
 import com.kalai73.lifemapp.widgets.core.presentation.ShortcutUi
 import com.kalai73.lifemapp.widgets.core.presentation.panel.LinkExtractor
 import com.kalai73.lifemapp.widgets.core.presentation.panel.PanelDomain
 import com.kalai73.lifemapp.widgets.core.presentation.panel.PanelLink
+import com.kalai73.lifemapp.widgets.core.presentation.panel.PanelQuickLinkDomain
 import com.kalai73.lifemapp.widgets.core.presentation.panel.PanelScope
 import com.kalai73.lifemapp.widgets.core.presentation.panel.PanelSort
 import com.kalai73.lifemapp.widgets.core.presentation.panel.PanelUi
 import com.kalai73.lifemapp.widgets.core.presentation.panel.SidePanelPresenter
 import com.kalai73.lifemapp.widgets.core.weblauncher.WebRoutes
 import com.kalai73.lifemapp.widgets.ui.Ic
+import com.kalai73.lifemapp.widgets.ui.LinkGlyph
 import com.kalai73.lifemapp.widgets.ui.LocalTok
 import com.kalai73.lifemapp.widgets.ui.framed
 import com.kalai73.lifemapp.widgets.ui.LockedBanner
 import com.kalai73.lifemapp.widgets.ui.NumberBadge
-import com.kalai73.lifemapp.widgets.ui.ShortcutGrid
 import com.kalai73.lifemapp.widgets.ui.domainName
 
 /**
@@ -87,7 +89,7 @@ internal fun LinksPane(
     Column(Modifier.fillMaxSize()) {
         if (ui.locked) Box(Modifier.padding(horizontal = 12.dp)) { LockedBanner(onUnlock) }
         when {
-            state.landing -> QuickLinksLanding(shortcuts, openLink, onOpenWeb) { vm.showPane(PanelPane.SIDEBAR) }
+            state.landing -> QuickLinksLanding(vm, ui, state, shortcuts, openLink) { vm.showPane(PanelPane.SIDEBAR) }
             item != null && state.mode != PanelMode.LINKS -> InlineItemEditor(vm, ui, item)
             else -> {
                 StreamHeader(ui, state, vm)
@@ -314,42 +316,238 @@ private fun EditLinkDialog(link: PanelLink, onSave: (url: String, label: String)
     )
 }
 
-/** QuickLinksLanding: the quick links grid; they are added and changed on the web */
+/** QuickLinksLanding: per-domain quick links grouped by life domain, with native add/edit/delete. */
 @Composable
-private fun QuickLinksLanding(shortcuts: List<ShortcutUi>, openLink: (String) -> Unit, onOpenWeb: (String) -> Unit, onFolders: () -> Unit) {
+private fun QuickLinksLanding(
+    vm: SidePanelViewModel,
+    ui: PanelUi,
+    state: SidePanelState,
+    fallbackShortcuts: List<ShortcutUi>,
+    openLink: (String) -> Unit,
+    onFolders: () -> Unit,
+) {
     val t = LocalTok.current
+    val allDomains = ui.quickLinkDomains
+    val selectedDomainId = state.quickLinksDomainId?.takeIf { id -> allDomains.any { it.id == id } }
+    val defaultDomainId = selectedDomainId ?: allDomains.firstOrNull { it.position == 1 }?.id ?: allDomains.firstOrNull()?.id
+
+    var editingState by remember { mutableStateOf<Pair<String, ShortcutUi?>?>(null) }
+    var deletingState by remember { mutableStateOf<Pair<String, ShortcutUi>?>(null) }
+
+    editingState?.let { (domainId, existing) ->
+        QuickLinkEditorDialog(
+            domains = allDomains,
+            initialDomainId = domainId,
+            existing = existing,
+            onSave = { targetDomainId, shortcut ->
+                vm.saveQuickLink(targetDomainId, shortcut)
+                editingState = null
+            },
+            onDelete = { targetDomainId, linkId ->
+                vm.deleteQuickLink(targetDomainId, linkId)
+                editingState = null
+            },
+            onDismiss = { editingState = null },
+        )
+    }
+
+    deletingState?.let { (domainId, link) ->
+        AlertDialog(
+            onDismissRequest = { deletingState = null },
+            title = { Text(stringResource(R.string.quick_links_delete)) },
+            text = { Text(stringResource(R.string.quick_links_delete_confirm, link.label)) },
+            confirmButton = {
+                TextButton({ vm.deleteQuickLink(domainId, link.id); deletingState = null }) {
+                    Text(stringResource(R.string.item_remove), color = t.destructive)
+                }
+            },
+            dismissButton = { TextButton({ deletingState = null }) { Text(stringResource(R.string.panel_cancel)) } },
+        )
+    }
+
     Column(Modifier.fillMaxSize()) {
         PaneBar(stringResource(R.string.panel_quick_links)) {
+            if (!ui.locked && defaultDomainId != null) {
+                PanelIconButton(LucideIcons.ADD, stringResource(R.string.quick_links_add), tint = t.accent) {
+                    editingState = defaultDomainId to null
+                }
+            }
             PanelIconButton(LucideIcons.FOLDER, stringResource(R.string.panel_folders), tint = t.ink, onClick = onFolders)
         }
         Divider()
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (shortcuts.isEmpty()) EmptyState(stringResource(R.string.today_no_links))
-            else {
-                // Quick links rendered as rows instead of cards (c700a536)
-                shortcuts.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }).forEach { link ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .framed(t, t.well.copy(alpha = 0.35f), edge = t.line, cut = 6.dp)
-                            .clickable { openLink(link.url) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Ic(LucideIcons.resolve(link.icon) ?: LucideIcons.LINK, 16.dp, t.ink)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(link.label, style = t.body(13.sp, t.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(link.url.removePrefix("https://").removePrefix("http://").removePrefix("www."), style = t.caption(10.sp, t.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Ic(LucideIcons.EXTERNAL_LINK, 13.dp, t.dim)
+
+        val domainsWithLinks = remember(allDomains) { allDomains.filter { it.quickLinks.isNotEmpty() } }
+        val filterChips = remember(allDomains, domainsWithLinks, selectedDomainId) {
+            if (selectedDomainId == null) domainsWithLinks
+            else (domainsWithLinks + listOfNotNull(allDomains.firstOrNull { it.id == selectedDomainId }))
+                .distinctBy { it.id }
+                .sortedBy { it.position }
+        }
+        if (filterChips.size > 1 || selectedDomainId != null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PanelChip(stringResource(R.string.quick_links_all_domains), selectedDomainId == null) {
+                    vm.selectQuickLinksDomain(null)
+                }
+                filterChips.forEach { d ->
+                    val label = "${d.position.toString().padStart(2, '0')} ${domainName(d.name, d.position)}"
+                    PanelChip(label, selectedDomainId == d.id, count = d.quickLinks.size.takeIf { it > 0 }) {
+                        vm.selectQuickLinksDomain(d.id)
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Divider()
+        }
+
+        val visibleDomains: List<PanelQuickLinkDomain> = remember(allDomains, domainsWithLinks, selectedDomainId) {
+            when {
+                selectedDomainId != null -> allDomains.filter { it.id == selectedDomainId }
+                domainsWithLinks.isNotEmpty() -> domainsWithLinks
+                else -> emptyList()
+            }
+        }
+
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (ui.locked) {
+                item {
+                    EmptyState(stringResource(R.string.quick_links_locked))
+                }
+            } else if (visibleDomains.isEmpty()) {
+                if (allDomains.isEmpty() && fallbackShortcuts.isNotEmpty()) {
+                    items(fallbackShortcuts.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }), key = { it.id }) { link ->
+                        QuickLinkRow(link, editable = false, onOpen = { openLink(link.url) }, onEdit = {}, onDelete = {})
+                    }
+                } else {
+                    item {
+                        EmptyState(
+                            stringResource(if (selectedDomainId != null) R.string.quick_links_empty_domain else R.string.today_no_links),
+                            stringResource(R.string.quick_links_add).takeIf { defaultDomainId != null },
+                        ) {
+                            defaultDomainId?.let { editingState = it to null }
+                        }
+                    }
+                }
+            } else {
+                visibleDomains.forEach { domain ->
+                    item(key = "ql-header-${domain.id}") {
+                        QuickLinkDomainHeader(
+                            domain = domain,
+                            editable = !ui.locked,
+                            onAdd = { editingState = domain.id to null },
+                        )
+                    }
+                    if (domain.quickLinks.isEmpty()) {
+                        item(key = "ql-empty-${domain.id}") {
+                            EmptyState(
+                                stringResource(R.string.quick_links_empty_domain),
+                                stringResource(R.string.quick_links_add),
+                            ) {
+                                editingState = domain.id to null
+                            }
+                        }
+                    } else {
+                        items(domain.quickLinks, key = { "${domain.id}::${it.id}" }) { link ->
+                            QuickLinkRow(
+                                link = link,
+                                editable = !ui.locked,
+                                onOpen = { openLink(link.url) },
+                                onEdit = { editingState = domain.id to link },
+                                onDelete = { deletingState = domain.id to link },
+                            )
+                        }
+                    }
+                }
+                if (defaultDomainId != null) {
+                    item(key = "ql-add-footer") {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "+ ${stringResource(R.string.quick_links_add)}",
+                            style = t.body(13.sp, t.accent, FontWeight.SemiBold),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { editingState = defaultDomainId to null }
+                                .padding(8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickLinkDomainHeader(
+    domain: PanelQuickLinkDomain,
+    editable: Boolean,
+    onAdd: () -> Unit,
+) {
+    val t = LocalTok.current
+    val name = domainName(domain.name, domain.position)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(domain.position.toString().padStart(2, '0'), style = t.label(12.sp, t.faint))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            t.s(name),
+            style = if (t.predator) t.label(12.sp, t.ink) else t.body(12.sp, t.ink, FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text("${domain.quickLinks.size}", style = t.caption(10.sp, t.dim))
+        if (editable) {
+            Spacer(Modifier.width(4.dp))
+            PanelIconButton(LucideIcons.ADD, stringResource(R.string.quick_links_add), size = 26.dp, tint = t.accent, onClick = onAdd)
+        }
+    }
+}
+
+@Composable
+private fun QuickLinkRow(
+    link: ShortcutUi,
+    editable: Boolean,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val t = LocalTok.current
+    val tint = LifeMappColors.parseHex(link.color)
+    Row(
+        Modifier.fillMaxWidth()
+            .framed(t, t.well.copy(alpha = 0.35f), edge = t.line, cut = 6.dp)
+            .clickable(onClick = onOpen)
+            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LinkGlyph(link, tint, 16.dp, linkFallback = true)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(link.label, style = t.body(13.sp, t.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                stringResource(R.string.panel_quick_links_manage), style = t.body(13.sp, t.accent, FontWeight.SemiBold),
-                modifier = Modifier.clip(CircleShape).clickable { onOpenWeb(WebRoutes.QUICK_LINKS) }.padding(8.dp),
+                link.url.removePrefix("https://").removePrefix("http://").removePrefix("www."),
+                style = t.caption(10.sp, t.dim),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (editable) {
+            PanelIconButton(LucideIcons.EDIT, stringResource(R.string.quick_links_edit), size = 28.dp, tint = t.dim, onClick = onEdit)
+            PanelIconButton(LucideIcons.TRASH, stringResource(R.string.quick_links_delete), size = 28.dp, tint = t.dim, onClick = onDelete)
+        } else {
+            Ic(LucideIcons.EXTERNAL_LINK, 13.dp, t.dim)
+            Spacer(Modifier.width(6.dp))
         }
     }
 }

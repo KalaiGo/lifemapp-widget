@@ -135,22 +135,28 @@ class SnapshotRepository(
         const val PENDING_TTL_MS = 10 * 60 * 1000L
 
         /**
-         * Backfills topic/item tags on [Snapshot.integrity] and [Snapshot.todayDomains] from [domains]
-         * (fetched via DomainsApi) when an older server's widget snapshot didn't include them.
+         * Backfills topic/item tags and per-domain quick links on [Snapshot.integrity] and [Snapshot.todayDomains]
+         * from [domains] (fetched via DomainsApi) when the widget snapshot didn't include them.
          */
         internal fun mergeDomainTags(snapshot: Snapshot, domains: List<Integrity>): Snapshot {
+            val domainsById = domains.associateBy { it.domainId }
             val topicTags = domains.flatMap { it.topics }.associate { it.id to it.tags }
             val itemTags = domains.flatMap { it.topics }.flatMap { it.items }.associate { it.id to it.tags }
-            fun Integrity.backfill(): Integrity = copy(
-                topics = topics.map { topic ->
-                    topic.copy(
-                        tags = topic.tags.ifEmpty { topicTags[topic.id].orEmpty() },
-                        items = topic.items.map { item ->
-                            item.copy(tags = item.tags.ifEmpty { itemTags[item.id].orEmpty() })
-                        },
-                    )
-                },
-            )
+            fun Integrity.backfill(): Integrity {
+                val fresh = domainsById[domainId]
+                return copy(
+                    quickLinks = if (fresh != null) fresh.quickLinks else quickLinks,
+                    encryptedQuickLinks = if (fresh != null) fresh.encryptedQuickLinks else encryptedQuickLinks,
+                    topics = topics.map { topic ->
+                        topic.copy(
+                            tags = topic.tags.ifEmpty { topicTags[topic.id].orEmpty() },
+                            items = topic.items.map { item ->
+                                item.copy(tags = item.tags.ifEmpty { itemTags[item.id].orEmpty() })
+                            },
+                        )
+                    },
+                )
+            }
             return snapshot.copy(
                 integrity = snapshot.integrity?.backfill(),
                 todayDomains = snapshot.todayDomains.map { it.backfill() },

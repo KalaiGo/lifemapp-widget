@@ -2,10 +2,13 @@ package com.kalai73.lifemapp.widgets.core.presentation.panel
 
 import com.kalai73.lifemapp.widgets.core.crypto.EncryptedField
 import com.kalai73.lifemapp.widgets.core.model.CustomTag
+import com.kalai73.lifemapp.widgets.core.model.EncryptionState
 import com.kalai73.lifemapp.widgets.core.model.Integrity
 import com.kalai73.lifemapp.widgets.core.model.PlanLimits
 import com.kalai73.lifemapp.widgets.core.model.Snapshot
+import com.kalai73.lifemapp.widgets.core.presentation.DateLabels
 import com.kalai73.lifemapp.widgets.core.presentation.DomainRenames
+import com.kalai73.lifemapp.widgets.core.presentation.ShortcutUi
 import com.kalai73.lifemapp.widgets.core.presentation.WidgetPresenter
 import java.time.LocalDate
 import java.time.ZoneId
@@ -25,6 +28,8 @@ data class PanelUi(
     /** Full user-created tags (with colors) */
     val customTagList: List<CustomTag> = emptyList(),
     val limits: PlanLimits = PlanLimits.forTier("basic"),
+    /** All active domains (including Business 20–29) with their quick links, for QuickLinksLanding */
+    val quickLinkDomains: List<PanelQuickLinkDomain> = emptyList(),
 ) {
     val linkCount: Int get() = links.size
 
@@ -46,6 +51,15 @@ data class PanelUi(
     }
 }
 
+data class PanelQuickLinkDomain(
+    val id: String,
+    val position: Int,
+    /** Null when encrypted and locked */
+    val name: String?,
+    val quickLinks: List<ShortcutUi> = emptyList(),
+    val locked: Boolean = false,
+)
+
 data class PanelDomain(
     val id: String,
     val position: Int,
@@ -55,6 +69,8 @@ data class PanelDomain(
     val rating: Int?,
     val color: String?,
     val topics: List<PanelTopic>,
+    val quickLinks: List<ShortcutUi> = emptyList(),
+    val quickLinksLocked: Boolean = false,
 ) {
     val linkCount: Int get() = topics.sumOf { it.linkCount }
 }
@@ -155,14 +171,42 @@ object SidePanelPresenter {
         val tagNames = if (customTags.isNotEmpty()) customTags else customTagList.associate { it.id to it.name }
         snapshot ?: return PanelUi(limits = limits, customTags = tagNames, customTagList = customTagList)
         val encrypted = snapshot.settings.encryptionEnabled
+        val encryption = when {
+            !encrypted -> EncryptionState.DISABLED
+            dataKey != null -> EncryptionState.UNLOCKED
+            else -> EncryptionState.LOCKED
+        }
+        val language = DateLabels.baseLanguage(snapshot.settings.language)
         val source = snapshot.monthlyDomains.ifEmpty { listOfNotNull(snapshot.integrity) + snapshot.todayDomains }
         val active = DomainRenames.filterActiveLifeDomains(
             source,
             nameOf = { it.name ?: dataKey?.let { k -> EncryptedField.decrypt(it.encryptedName, k) } },
             positionOf = { it.position },
         )
-        val cards = active.distinctBy { it.domainId }.filter { it.position < BUSINESS_MIN_POSITION }.sortedBy { it.position }
-        val tree = cards.map { domain(it, dataKey, limits, today, zone) }
+        val legacyShortcuts = WidgetPresenter.domainQuickLinks(
+            snapshot.shortcuts.plain, snapshot.shortcuts.encrypted, dataKey, encryption, language,
+        )
+        val allActive = active.distinctBy { it.domainId }.sortedBy { it.position }
+        val cards = allActive.filter { it.position < BUSINESS_MIN_POSITION }
+        val tree = cards.map { domain(it, dataKey, limits, today, zone, encryption, language, legacyShortcuts, snapshot.monthlyDomains.isEmpty()) }
+        val quickLinkDomains = allActive.map { card ->
+            val name = WidgetPresenter.renamedDefault(
+                card.position,
+                if (card.encryptedName != null) dataKey?.let { EncryptedField.decrypt(card.encryptedName, it) } else card.name,
+            )
+            var (links, linksLocked) = WidgetPresenter.domainQuickLinks(card.quickLinks, card.encryptedQuickLinks, dataKey, encryption, language)
+            if (card.position == 1 && links.isEmpty() && !linksLocked && snapshot.monthlyDomains.isEmpty()) {
+                links = legacyShortcuts.first
+                linksLocked = legacyShortcuts.second
+            }
+            PanelQuickLinkDomain(
+                id = card.domainId,
+                position = card.position,
+                name = name,
+                quickLinks = links,
+                locked = linksLocked,
+            )
+        }
         val (links, counts) = extractLinks(tree, titles)
         return PanelUi(
             domains = withCounts(tree, counts),
@@ -172,13 +216,24 @@ object SidePanelPresenter {
             customTags = tagNames,
             customTagList = customTagList,
             limits = limits,
+            quickLinkDomains = quickLinkDomains,
         )
     }
 
     private fun isRemindersTopic(position: Int, name: String?): Boolean =
         position == 1 && name != null && REMINDERS_NAMES.any { name.lowercase().contains(it) }
 
-    private fun domain(card: Integrity, key: String?, limits: PlanLimits, today: LocalDate, zone: ZoneId): PanelDomain {
+    private fun domain(
+        card: Integrity,
+        key: String?,
+        limits: PlanLimits,
+        today: LocalDate,
+        zone: ZoneId,
+        encryption: EncryptionState,
+        language: String,
+        legacyShortcuts: Pair<List<ShortcutUi>, Boolean>,
+        useLegacyFallback: Boolean,
+    ): PanelDomain {
         fun text(plain: String?, encrypted: String?): String? =
             if (encrypted != null) key?.let { EncryptedField.decrypt(encrypted, it) } else plain
         val rating = if (card.encryptedRating != null) key?.let { EncryptedField.decrypt(card.encryptedRating, it) }?.toDoubleOrNull() else card.rating
@@ -218,6 +273,13 @@ object SidePanelPresenter {
                 },
             )
         }
+        var (quickLinks, quickLinksLocked) = WidgetPresenter.domainQuickLinks(
+            card.quickLinks, card.encryptedQuickLinks, key, encryption, language,
+        )
+        if (card.position == 1 && quickLinks.isEmpty() && !quickLinksLocked && useLegacyFallback) {
+            quickLinks = legacyShortcuts.first
+            quickLinksLocked = legacyShortcuts.second
+        }
         return PanelDomain(
             id = card.domainId,
             position = card.position,
@@ -226,6 +288,8 @@ object SidePanelPresenter {
             rating = rating?.roundToInt()?.coerceIn(0, 10),
             color = card.color,
             topics = topics,
+            quickLinks = quickLinks,
+            quickLinksLocked = quickLinksLocked,
         )
     }
 

@@ -250,6 +250,10 @@ data class IntegrityUi(
     val rating: Int?,
     val topics: List<TopicUi>,
     val warnings: Int,
+    /** Per-domain quick links (lm_life_domains.quick_links / encrypted_quick_links), sorted by label */
+    val quickLinks: List<ShortcutUi> = emptyList(),
+    /** Quick links on this domain are encrypted and this device is locked */
+    val quickLinksLocked: Boolean = false,
 )
 
 data class TopicUi(
@@ -455,7 +459,7 @@ object WidgetPresenter {
                 )
             }
 
-        val (shortcuts, shortcutsLocked) = shortcuts(snapshot.shortcuts.plain, snapshot.shortcuts.encrypted, key, encryption, language)
+        val legacyShortcuts = domainQuickLinks(snapshot.shortcuts.plain, snapshot.shortcuts.encrypted, key, encryption, language)
 
         val ratings = snapshot.domains.ratings + (key?.let { k ->
             snapshot.domains.encryptedRatings.mapNotNull { EncryptedField.decrypt(it, k)?.toIntOrNull() }
@@ -464,14 +468,34 @@ object WidgetPresenter {
 
         val unit = if (snapshot.weather?.unit == "fahrenheit") "°F" else "°C"
 
-        val integrityUi = snapshot.integrity?.let { integrity(it, key, resolvedFilter) }
-        val todayDomainsAllUi = snapshot.todayDomains.map { integrity(it, key, resolvedFilter) }
+        val integrityBase = snapshot.integrity?.let { integrity(it, key, resolvedFilter, language, encryption) }
+        val integrityUi = if (
+            integrityBase != null &&
+            integrityBase.quickLinks.isEmpty() &&
+            !integrityBase.quickLinksLocked &&
+            snapshot.monthlyDomains.isEmpty() &&
+            (legacyShortcuts.first.isNotEmpty() || legacyShortcuts.second)
+        ) {
+            integrityBase.copy(quickLinks = legacyShortcuts.first, quickLinksLocked = legacyShortcuts.second)
+        } else {
+            integrityBase
+        }
+        val todayDomainsAllUi = snapshot.todayDomains.map { integrity(it, key, resolvedFilter, language, encryption) }
+        val (shortcuts, shortcutsLocked) = resolveWidgetShortcuts(
+            integrityUi = integrityUi,
+            todayDomains = todayDomainsAllUi,
+            monthlyDomains = snapshot.monthlyDomains,
+            legacy = legacyShortcuts,
+            key = key,
+            encryption = encryption,
+            language = language,
+        )
         val scoring = scoring(state.scoring, listOfNotNull(integrityUi) + todayDomainsAllUi, encryption, today, deviceZone)
             ?.copy(businessAverage = businessAverage(state.scoring, key))
         val hiddenIds = scoring?.domains?.filter { it.hidden }?.map { it.id }?.toSet().orEmpty()
         val todayDomainsUi = if (resolvedFilter == null) todayDomainsAllUi else snapshot.todayDomains
             .filter { domainVisibleForTag(it, resolvedFilter) }
-            .map { integrity(it, key, resolvedFilter) }
+            .map { integrity(it, key, resolvedFilter, language, encryption) }
 
         return WidgetUi(
             authState = authState,
@@ -549,12 +573,64 @@ object WidgetPresenter {
         )
     }
 
-    private fun shortcuts(
-        plain: List<Shortcut>,
-        encrypted: String?,
+    /**
+     * Resolves the home-screen widget's shortcuts: Integrity's quick links first, else all domains' quick links
+     * combined (when Integrity has none), else legacy top-level `snapshot.shortcuts`.
+     */
+    private fun resolveWidgetShortcuts(
+        integrityUi: IntegrityUi?,
+        todayDomains: List<IntegrityUi>,
+        monthlyDomains: List<Integrity>,
+        legacy: Pair<List<ShortcutUi>, Boolean>,
         key: String?,
         encryption: EncryptionState,
         language: String,
+    ): Pair<List<ShortcutUi>, Boolean> {
+        if (integrityUi != null && (integrityUi.quickLinks.isNotEmpty() || integrityUi.quickLinksLocked)) {
+            return integrityUi.quickLinks to integrityUi.quickLinksLocked
+        }
+        val byLabel = compareBy<ShortcutUi, String>(Collator.getInstance(Locale.forLanguageTag(language))) { it.label }
+        val seenIds = mutableSetOf<String>()
+        val combined = mutableListOf<ShortcutUi>()
+        var anyLocked = false
+
+        fun collect(links: List<ShortcutUi>, locked: Boolean) {
+            if (locked) anyLocked = true
+            links.forEach { if (seenIds.add(it.id)) combined += it }
+        }
+
+        val monthlyIntegrity = monthlyDomains.firstOrNull { it.position == 1 }
+        if (monthlyIntegrity != null) {
+            val (links, locked) = domainQuickLinks(monthlyIntegrity.quickLinks, monthlyIntegrity.encryptedQuickLinks, key, encryption, language)
+            if (links.isNotEmpty() || locked) return links to locked
+        }
+
+        val seenDomainIds = mutableSetOf<String>()
+        integrityUi?.domainId?.takeIf { it.isNotBlank() }?.let { seenDomainIds.add(it) }
+        todayDomains.forEach { d ->
+            if (d.domainId.isBlank() || seenDomainIds.add(d.domainId)) {
+                collect(d.quickLinks, d.quickLinksLocked)
+            }
+        }
+        monthlyDomains.sortedBy { it.position }.forEach { d ->
+            if (seenDomainIds.add(d.domainId)) {
+                val (links, locked) = domainQuickLinks(d.quickLinks, d.encryptedQuickLinks, key, encryption, language)
+                collect(links, locked)
+            }
+        }
+
+        if (combined.isNotEmpty() || anyLocked) {
+            return combined.sortedWith(byLabel) to (anyLocked && combined.isEmpty())
+        }
+        return legacy
+    }
+
+    internal fun domainQuickLinks(
+        plain: List<Shortcut>,
+        encrypted: String?,
+        key: String?,
+        encryption: EncryptionState = if (key != null) EncryptionState.UNLOCKED else EncryptionState.LOCKED,
+        language: String = "en",
     ): Pair<List<ShortcutUi>, Boolean> {
         // Alphabetical in the user's language: ignores case, and accented letters sort beside their base letter
         val byLabel = compareBy<Shortcut, String>(Collator.getInstance(Locale.forLanguageTag(language))) { it.label }
@@ -738,13 +814,20 @@ object WidgetPresenter {
     internal fun isRemindersTopic(domainPosition: Int, topicName: String?): Boolean =
         domainPosition == 1 && topicName != null && REMINDERS_NAMES.any { topicName.lowercase().contains(it) }
 
-    internal fun integrity(i: Integrity, key: String?, activeTag: String? = null): IntegrityUi {
+    internal fun integrity(
+        i: Integrity,
+        key: String?,
+        activeTag: String? = null,
+        language: String = "en",
+        encryption: EncryptionState = if (key != null) EncryptionState.UNLOCKED else EncryptionState.LOCKED,
+    ): IntegrityUi {
         fun text(plain: String?, encrypted: String?): String? =
             if (encrypted != null) key?.let { EncryptedField.decrypt(encrypted, it) } else plain
         val rating = if (i.encryptedRating != null) key?.let { EncryptedField.decrypt(i.encryptedRating, it) }?.toDoubleOrNull()
         else i.rating
         val decryptedNames = i.topics.map { text(it.name, it.encryptedName) }
         val nameMatchedReminders = decryptedNames.any { isRemindersTopic(i.position, it) }
+        val (quickLinks, quickLinksLocked) = domainQuickLinks(i.quickLinks, i.encryptedQuickLinks, key, encryption, language)
         return IntegrityUi(
             domainId = i.domainId,
             position = i.position,
@@ -779,6 +862,8 @@ object WidgetPresenter {
                 )
             },
             warnings = i.warnings,
+            quickLinks = quickLinks,
+            quickLinksLocked = quickLinksLocked,
         )
     }
 }

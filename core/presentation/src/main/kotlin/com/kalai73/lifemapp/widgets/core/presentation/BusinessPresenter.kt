@@ -34,7 +34,7 @@ object BusinessPresenter {
 
         val cards = snapshot.monthlyDomains.filter { it.position in POSITIONS }
             .distinctBy { it.position }.sortedBy { it.position }
-            .map { WidgetPresenter.integrity(it, key) }
+            .map { WidgetPresenter.integrity(it, key, language = base.language, encryption = base.encryption) }
         val scoring = MonthlyPresenter.scoring(state.scoring, cards, base.encryption, today, zone)?.copy(
             daysSinceScored = state.scoring?.businessLastCompleted?.let { WidgetPresenter.daysSince(it, today, zone) },
             // The badge's main number is already the business average: no second line

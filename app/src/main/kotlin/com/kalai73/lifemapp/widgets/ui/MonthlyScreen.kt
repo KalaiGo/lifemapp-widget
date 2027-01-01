@@ -252,11 +252,11 @@ fun MonthlyScreen(
                                 beforeReceptionContent = integrityBeforeReception,
                                 quickLinks = quickLinks, openLink = openLink,
                             )
-                            "trayectory" -> TrayectoryDomainCard(ui.trayectory!!, onOpenWeb, itemHandlers, onToggleTopic)
+                            "trayectory" -> TrayectoryDomainCard(ui.trayectory!!, onOpenWeb, openLink, itemHandlers, onToggleTopic)
                             "business-setup" -> BusinessSetupCard { onOpenWeb(WebRoutes.BUSINESS) }
                             "end" -> Spacer(Modifier.height(FLOATING_BARS_CLEARANCE))
                             else -> shownDomains.firstOrNull { domainKey(it) == key }?.let {
-                                DomainCard(it, onOpenWeb, itemHandlers, onToggleTopic)
+                                DomainCard(it, onOpenWeb, itemHandlers, onToggleTopic, openLink = openLink)
                             }
                         }
                     }

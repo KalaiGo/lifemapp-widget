@@ -89,14 +89,14 @@ object MonthlyPresenter {
         val trayectoryRaw = allDomains.firstOrNull { it.position == 10 }
         val otherMonthlyRaw = allDomains.filter { it.position in 11..19 }
 
-        val integrityUi = integrityRaw?.let { WidgetPresenter.integrity(it, key, resolvedFilter) }
+        val integrityUi = integrityRaw?.let { WidgetPresenter.integrity(it, key, resolvedFilter, language, encryption) }
         val tenacityUi = tenacityRaw
             ?.takeIf { WidgetPresenter.domainVisibleForTag(it, resolvedFilter) }
-            ?.let { WidgetPresenter.integrity(it, key, resolvedFilter) }
+            ?.let { WidgetPresenter.integrity(it, key, resolvedFilter, language, encryption) }
         val trayectoryVisible = trayectoryRaw != null && (
             WidgetPresenter.domainVisibleForTag(trayectoryRaw, resolvedFilter) || tenacityUi != null
             )
-        val trayectoryUiCard = if (trayectoryVisible) WidgetPresenter.integrity(trayectoryRaw, key, resolvedFilter) else null
+        val trayectoryUiCard = if (trayectoryVisible) WidgetPresenter.integrity(trayectoryRaw, key, resolvedFilter, language, encryption) else null
 
         val trayectoryUi = trayectoryUiCard?.let {
             TrayectoryUi(
@@ -107,7 +107,7 @@ object MonthlyPresenter {
 
         // Monthly scoring: positions 10..19 (unfiltered so scoring circles always show every monthly domain)
         val scoringMonthlyRaw = (listOfNotNull(trayectoryRaw) + otherMonthlyRaw).sortedBy { it.position }
-        val scoringMonthlyUi = scoringMonthlyRaw.map { WidgetPresenter.integrity(it, key) }
+        val scoringMonthlyUi = scoringMonthlyRaw.map { WidgetPresenter.integrity(it, key, language = language, encryption = encryption) }
         val scoring = scoring(state.scoring, scoringMonthlyUi, encryption, today, zone)
             ?.copy(businessAverage = WidgetPresenter.businessAverage(state.scoring, key))
 
@@ -115,7 +115,7 @@ object MonthlyPresenter {
 
         val otherMonthlyUi = otherMonthlyRaw
             .filter { WidgetPresenter.domainVisibleForTag(it, resolvedFilter) }
-            .map { WidgetPresenter.integrity(it, key, resolvedFilter) }
+            .map { WidgetPresenter.integrity(it, key, resolvedFilter, language, encryption) }
         val visibleMonthly = otherMonthlyUi.filterNot { it.domainId in hiddenIds }
         val hiddenMonthly = otherMonthlyUi.filter { it.domainId in hiddenIds }
 

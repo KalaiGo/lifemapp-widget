@@ -7,13 +7,8 @@
 
 
 
+Show tasklists in this mobile app
 
-
-
-
-links
-journal 
-budget
 
 
 Reminder button: setting reminders needs the date picker, repeat options and the reminder limits.
@@ -25,7 +20,6 @@ Transfer, Create task and Properties. Each opens a larger dialog on the web; I c
 
 
 
-Show tasklists in mobile
 
 
 

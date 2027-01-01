@@ -311,9 +311,10 @@ fun TodayScreen(
                                     domain, onOpenWeb, itemHandlers, onToggleTopic,
                                     embeddedDomains = embeddedInTenacity,
                                     embeddedWorkspace = { ShortcutsSection(ui, openLink, onOpenWeb, onUnlock, embedded = true) },
+                                    openLink = openLink,
                                 )
                             } else {
-                                DomainCard(domain, onOpenWeb, itemHandlers, onToggleTopic)
+                                DomainCard(domain, onOpenWeb, itemHandlers, onToggleTopic, openLink = openLink)
                             }
                         }
                     }

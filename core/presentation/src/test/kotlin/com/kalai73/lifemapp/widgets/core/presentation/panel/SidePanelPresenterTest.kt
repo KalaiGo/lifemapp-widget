@@ -2,6 +2,7 @@ package com.kalai73.lifemapp.widgets.core.presentation.panel
 
 import com.kalai73.lifemapp.widgets.core.model.Integrity
 import com.kalai73.lifemapp.widgets.core.model.PlanLimits
+import com.kalai73.lifemapp.widgets.core.model.Shortcut
 import com.kalai73.lifemapp.widgets.core.model.Snapshot
 import com.kalai73.lifemapp.widgets.core.model.Topic
 import com.kalai73.lifemapp.widgets.core.model.TopicItem
@@ -53,6 +54,22 @@ class SidePanelPresenterTest {
     @Test
     fun `business domains are left out and domains are in position order`() {
         assertEquals(listOf("d-1", "d-13"), present().domains.map { it.id })
+    }
+
+    @Test
+    fun `quickLinkDomains includes all active domains including business with their quick links`() {
+        val snap = Snapshot(
+            monthlyDomains = listOf(
+                mastery.copy(quickLinks = listOf(Shortcut("m1", "Docs", "https://docs.example"))),
+                business.copy(quickLinks = listOf(Shortcut("b1", "CRM", "https://crm.example"))),
+                integrity.copy(quickLinks = listOf(Shortcut("i1", "Mail", "https://mail.example"))),
+            ),
+        )
+        val ui = SidePanelPresenter.present(snap, dataKey = null, limits = master, today = today, zone = zone)
+        assertEquals(listOf("d-1", "d-13", "d-20"), ui.quickLinkDomains.map { it.id })
+        assertEquals(listOf("i1"), ui.quickLinkDomains[0].quickLinks.map { it.id })
+        assertEquals(listOf("m1"), ui.quickLinkDomains[1].quickLinks.map { it.id })
+        assertEquals(listOf("b1"), ui.quickLinkDomains[2].quickLinks.map { it.id })
     }
 
     @Test

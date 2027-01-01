@@ -65,8 +65,8 @@ import com.kalai73.lifemapp.widgets.ui.framed
 internal interface PanelOpener {
     fun open(mode: PanelMode? = null)
     fun openOnDomain(domainId: String)
-    /** The Links tab on its quick links landing (the Shortcuts card's Links header, quick-links-section "Manage") */
-    fun openQuickLinks()
+    /** The Links tab on its quick links landing, optionally filtered to [domainId] */
+    fun openQuickLinks(domainId: String? = null)
     /** Open Journal pre-selected with today's mood score (1–5) */
     fun openJournalWithMood(score: Int) = open(PanelMode.JOURNAL)
 }
@@ -76,9 +76,9 @@ internal val LocalPanel = staticCompositionLocalOf<PanelOpener?> { null }
 internal fun SidePanelViewModel.opener(): PanelOpener = object : PanelOpener {
     override fun open(mode: PanelMode?) = this@opener.open(mode)
     override fun openOnDomain(domainId: String) = this@opener.openOnDomain(domainId)
-    override fun openQuickLinks() {
+    override fun openQuickLinks(domainId: String?) {
         this@opener.open(PanelMode.LINKS)
-        this@opener.showLanding()
+        this@opener.showLanding(domainId)
     }
 }
 

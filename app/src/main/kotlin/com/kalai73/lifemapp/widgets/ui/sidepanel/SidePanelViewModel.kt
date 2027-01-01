@@ -21,6 +21,7 @@ import com.kalai73.lifemapp.widgets.core.model.CustomTag
 import com.kalai73.lifemapp.widgets.core.model.Feed
 import com.kalai73.lifemapp.widgets.core.model.FeedFilter
 import com.kalai73.lifemapp.widgets.core.model.PlanLimits
+import com.kalai73.lifemapp.widgets.core.model.Shortcut
 import com.kalai73.lifemapp.widgets.core.presentation.panel.ItemTags
 import com.kalai73.lifemapp.widgets.core.presentation.panel.LinkExtractor
 import com.kalai73.lifemapp.widgets.core.presentation.panel.PanelScope
@@ -52,6 +53,8 @@ data class SidePanelState(
     val scope: PanelScope = PanelScope(),
     /** The quick links landing shows in the stream (QuickLinksLanding) */
     val landing: Boolean = false,
+    /** Optional domain filter in QuickLinksLanding (null = all domains grouped) */
+    val quickLinksDomainId: String? = null,
     val sort: PanelSort = PanelSort.STRUCTURE,
     /** Heading levels whose links are hidden (LinksStream heading toggles) */
     val hiddenHeadingLevels: Set<Int> = emptySet(),
@@ -185,9 +188,47 @@ class SidePanelViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
-    fun showLanding() {
-        _state.update { it.copy(landing = true, pane = PanelPane.STREAM) }
+    fun showLanding(domainId: String? = null) {
+        _state.update { it.copy(landing = true, quickLinksDomainId = domainId, pane = PanelPane.STREAM) }
         persist()
+    }
+
+    fun selectQuickLinksDomain(domainId: String?) {
+        _state.update { it.copy(quickLinksDomainId = domainId) }
+    }
+
+    /** Adds or updates a quick link on [domainId] in `lm_life_domains` and refreshes widgets. */
+    fun saveQuickLink(domainId: String, link: Shortcut) {
+        viewModelScope.launch {
+            val current = _panel.value.quickLinkDomains.firstOrNull { it.id == domainId }?.quickLinks.orEmpty()
+            val asModel = current.mapIndexed { idx, s ->
+                Shortcut(id = s.id, label = s.label, url = s.url, icon = s.icon, color = s.color, position = idx)
+            }
+            val exists = asModel.any { it.id == link.id }
+            val next = if (exists) asModel.map { if (it.id == link.id) link else it } else asModel + link
+            runCatching {
+                graph.quickLinks.saveQuickLinks(domainId, next)
+                graph.refreshWidgets()
+            }.onFailure {
+                _message.value = getApplication<Application>().getString(R.string.quick_links_save_failed)
+            }
+        }
+    }
+
+    /** Deletes a quick link from [domainId] in `lm_life_domains` and refreshes widgets. */
+    fun deleteQuickLink(domainId: String, linkId: String) {
+        viewModelScope.launch {
+            val current = _panel.value.quickLinkDomains.firstOrNull { it.id == domainId }?.quickLinks.orEmpty()
+            val next = current.filterNot { it.id == linkId }.mapIndexed { idx, s ->
+                Shortcut(id = s.id, label = s.label, url = s.url, icon = s.icon, color = s.color, position = idx)
+            }
+            runCatching {
+                graph.quickLinks.saveQuickLinks(domainId, next)
+                graph.refreshWidgets()
+            }.onFailure {
+                _message.value = getApplication<Application>().getString(R.string.quick_links_save_failed)
+            }
+        }
     }
 
     fun clearFilters() {

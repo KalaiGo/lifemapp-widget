@@ -230,6 +230,10 @@ data class Integrity(
     val topics: List<Topic> = emptyList(),
     /** Items flagged with a warning in any domain */
     val warnings: Int = 0,
+    /** Per-domain quick links (lm_life_domains.quick_links) */
+    val quickLinks: List<Shortcut> = emptyList(),
+    /** End-to-end encrypted JSON array of quick links (lm_life_domains.encrypted_quick_links) */
+    val encryptedQuickLinks: String? = null,
 )
 
 /** A topic (subdomain) in position order, with its first items. */

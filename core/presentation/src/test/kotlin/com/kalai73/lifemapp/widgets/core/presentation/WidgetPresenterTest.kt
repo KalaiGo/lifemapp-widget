@@ -205,6 +205,67 @@ class WidgetPresenterTest {
     }
 
     @Test
+    fun `per-domain quick links populate each domain card and widget falls back to all domains when Integrity has none`() {
+        val integrity = Integrity(
+            domainId = "d-1",
+            position = 1,
+            name = "Integrity",
+            quickLinks = listOf(Shortcut("q1", "Inbox", "https://mail.example")),
+        )
+        val serenity = Integrity(
+            domainId = "d-2",
+            position = 2,
+            name = "Serenity",
+            quickLinks = listOf(Shortcut("q2", "Calm", "https://calm.example")),
+        )
+        val mastery = Integrity(
+            domainId = "d-13",
+            position = 13,
+            name = "Mastery",
+            quickLinks = listOf(Shortcut("q3", "Docs", "https://docs.example")),
+        )
+
+        // When Integrity has quick links, widget uses Integrity's
+        val withIntegrity = WidgetPresenter.present(
+            CachedState(
+                lastSuccessAt = now - 60_000,
+                snapshot = Snapshot(
+                    today = "2026-10-31",
+                    integrity = integrity,
+                    todayDomains = listOf(serenity),
+                    monthlyDomains = listOf(integrity, serenity, mastery),
+                ),
+            ),
+            AuthState.SIGNED_IN,
+            null,
+            now,
+            madrid,
+        )
+        assertEquals(listOf("q1"), withIntegrity.integrity!!.quickLinks.map { it.id })
+        assertEquals(listOf("q2"), withIntegrity.todayDomains.single().quickLinks.map { it.id })
+        assertEquals(listOf("q1"), withIntegrity.shortcuts.map { it.id })
+
+        // When Integrity has none, widget combines all domains' quick links
+        val withoutIntegrityLinks = WidgetPresenter.present(
+            CachedState(
+                lastSuccessAt = now - 60_000,
+                snapshot = Snapshot(
+                    today = "2026-10-31",
+                    integrity = integrity.copy(quickLinks = emptyList()),
+                    todayDomains = listOf(serenity),
+                    monthlyDomains = listOf(integrity.copy(quickLinks = emptyList()), serenity, mastery),
+                ),
+            ),
+            AuthState.SIGNED_IN,
+            null,
+            now,
+            madrid,
+        )
+        assertTrue(withoutIntegrityLinks.integrity!!.quickLinks.isEmpty())
+        assertEquals(listOf("q2", "q3"), withoutIntegrityLinks.shortcuts.map { it.id })
+    }
+
+    @Test
     fun `events are grouped by day and yesterday's drop out after midnight`() {
         val state = CachedState(
             lastSuccessAt = now - 3 * 60 * 60 * 1000L,

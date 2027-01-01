@@ -51,6 +51,7 @@ import com.kalai73.lifemapp.widgets.core.presentation.TopicItemUi
 import com.kalai73.lifemapp.widgets.core.presentation.TopicUi
 import com.kalai73.lifemapp.widgets.core.presentation.TrayectoryUi
 import com.kalai73.lifemapp.widgets.core.weblauncher.WebRoutes
+import com.kalai73.lifemapp.widgets.ui.sidepanel.LocalPanel
 
 /**
  * Trayectory card (position 10) for the Monthly screen.
@@ -60,6 +61,7 @@ import com.kalai73.lifemapp.widgets.core.weblauncher.WebRoutes
 internal fun TrayectoryDomainCard(
     trayectory: TrayectoryUi,
     onOpenWeb: (String) -> Unit,
+    openLink: (String) -> Unit,
     items: ItemHandlers,
     onToggleTopic: (String, Boolean) -> Unit,
 ) {
@@ -68,11 +70,13 @@ internal fun TrayectoryDomainCard(
         onOpenWeb = onOpenWeb,
         items = items,
         onToggleTopic = onToggleTopic,
+        openLink = openLink,
         preActionContent = trayectory.embeddedTenacity?.let { tenacity ->
             {
                 TenacityCollapsibleSection(
                     tenacity = tenacity,
                     onOpenWeb = onOpenWeb,
+                    openLink = openLink,
                     items = items,
                     onToggleTopic = onToggleTopic,
                 )
@@ -89,10 +93,12 @@ internal fun TrayectoryDomainCard(
 private fun TenacityCollapsibleSection(
     tenacity: IntegrityUi,
     onOpenWeb: (String) -> Unit,
+    openLink: (String) -> Unit,
     items: ItemHandlers,
     onToggleTopic: (String, Boolean) -> Unit,
 ) {
     val t = LocalTok.current
+    val panel = LocalPanel.current
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Pair<TopicItemUi, ItemAction>?>(null) }
@@ -232,6 +238,17 @@ private fun TenacityCollapsibleSection(
             exit = fadeOut() + shrinkVertically(),
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                if (!tenacity.quickLinksLocked && tenacity.quickLinks.isNotEmpty()) {
+                    QuickLinksBar(
+                        panel = panel,
+                        domainId = tenacity.domainId,
+                        quickLinks = tenacity.quickLinks,
+                        openLink = openLink,
+                        onOpenWeb = onOpenWeb,
+                        showWhenEmpty = false,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (tenacity.topics.isEmpty()) {
                     Text(
                         stringResource(R.string.today_no_content),

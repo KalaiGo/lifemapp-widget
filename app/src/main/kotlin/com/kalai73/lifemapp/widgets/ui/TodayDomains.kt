@@ -293,6 +293,18 @@ internal fun DomainCard(
                 )
             }
         }
+        // Non-Integrity domains: per-domain quick links bar at the top (under header / info box), hidden when empty
+        if (!isIntegrity && !integrity.quickLinksLocked && integrity.quickLinks.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            QuickLinksBar(
+                panel = panel,
+                domainId = integrity.domainId,
+                quickLinks = integrity.quickLinks,
+                openLink = openLink,
+                onOpenWeb = onOpenWeb,
+                showWhenEmpty = false,
+            )
+        }
         preActionContent?.let {
             Spacer(Modifier.height(10.dp))
             it()
@@ -365,12 +377,13 @@ internal fun DomainCard(
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 embeddedDomains.forEach { sub ->
-                    EmbeddedDomainSection(sub, onOpenWeb, items, onToggleTopic)
+                    EmbeddedDomainSection(sub, onOpenWeb, openLink, items, onToggleTopic)
                 }
             }
         }
         // Integrity's buttons that open the side panel (PanelButtonsSection), at the bottom of the card
-        if (isIntegrity && panel != null) PanelButtons(panel, quickLinks, openLink, onOpenWeb)
+        val integrityQuickLinks = if (integrity.quickLinksLocked) emptyList() else integrity.quickLinks.ifEmpty { quickLinks }
+        if (isIntegrity && panel != null) PanelButtons(panel, integrity.domainId, integrityQuickLinks, openLink, onOpenWeb)
     }
 }
 
@@ -382,10 +395,12 @@ internal fun DomainCard(
 private fun EmbeddedDomainSection(
     domain: IntegrityUi,
     onOpenWeb: (String) -> Unit,
+    openLink: (String) -> Unit,
     items: ItemHandlers,
     onToggleTopic: (String, Boolean) -> Unit,
 ) {
     val t = LocalTok.current
+    val panel = LocalPanel.current
     var expanded by remember(domain.domainId) { mutableStateOf(false) }
     val name = domainName(domain)
     Column(
@@ -411,6 +426,17 @@ private fun EmbeddedDomainSection(
         if (expanded) {
             Spacer(Modifier.height(6.dp))
             Gauge(domain.rating)
+            if (!domain.quickLinksLocked && domain.quickLinks.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                QuickLinksBar(
+                    panel = panel,
+                    domainId = domain.domainId,
+                    quickLinks = domain.quickLinks,
+                    openLink = openLink,
+                    onOpenWeb = onOpenWeb,
+                    showWhenEmpty = false,
+                )
+            }
             domain.topics.forEach { topic ->
                 TopicHeader(topic, onToggle = { onToggleTopic(topic.id, !topic.collapsed) })
                 if (!topic.collapsed || topic.items.isEmpty()) {
@@ -444,9 +470,15 @@ private fun EmbeddedDomainSection(
  * and Trackers (Health, Budget [web], Alerts, Journal) in a 2×2 grid (b0002d74 / 62d8d580).
  */
 @Composable
-private fun PanelButtons(panel: PanelOpener, quickLinks: List<ShortcutUi>, openLink: (String) -> Unit, onOpenWeb: (String) -> Unit) {
+private fun PanelButtons(
+    panel: PanelOpener,
+    domainId: String,
+    quickLinks: List<ShortcutUi>,
+    openLink: (String) -> Unit,
+    onOpenWeb: (String) -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuickLinksBar(panel, quickLinks, openLink, onOpenWeb)
+        QuickLinksBar(panel, domainId, quickLinks, openLink, onOpenWeb, showWhenEmpty = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton(Modifier.weight(1f), LucideIcons.CONTENT, stringResource(R.string.panel_editor)) { panel.open(PanelMode.EDITOR) }
             ActionButton(Modifier.weight(1f), LucideIcons.RSS, stringResource(R.string.today_feeds)) { panel.open(PanelMode.FEEDS) }
@@ -467,36 +499,50 @@ private fun PanelButtons(panel: PanelOpener, quickLinks: List<ShortcutUi>, openL
 private const val QUICK_LINKS_PER_ROW = 7
 
 /**
- * The web's QuickLinksIconBar: a Manage button (the Links tab on its quick links) followed by the user's quick links
- * as icon-only buttons sorted by name. Without links, an "Add quick link" button opens the web's quick links page.
+ * The web's QuickLinksIconBar: a Manage button (the Links tab on this domain's quick links) followed by the
+ * domain's quick links as icon-only buttons sorted by name.
  */
 @Composable
-private fun QuickLinksBar(panel: PanelOpener, quickLinks: List<ShortcutUi>, openLink: (String) -> Unit, onOpenWeb: (String) -> Unit) {
+internal fun QuickLinksBar(
+    panel: PanelOpener?,
+    domainId: String,
+    quickLinks: List<ShortcutUi>,
+    openLink: (String) -> Unit,
+    onOpenWeb: (String) -> Unit,
+    showWhenEmpty: Boolean = false,
+) {
     val t = LocalTok.current
     val manage = stringResource(R.string.quick_links_manage)
     val links = remember(quickLinks) { quickLinks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }) }
+    val openManage: () -> Unit = {
+        if (panel != null) panel.openQuickLinks(domainId.takeIf { it.isNotBlank() })
+        else onOpenWeb(WebRoutes.QUICK_LINKS)
+    }
     if (links.isEmpty()) {
+        if (!showWhenEmpty) return
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            QuickLinkButton(Modifier.weight(1f), manage, accent = true, onClick = panel::openQuickLinks) { Ic(LucideIcons.PANEL, 15.dp, t.accent) }
-            ActionButton(Modifier.weight(1f), LucideIcons.ADD, stringResource(R.string.quick_links_add)) { onOpenWeb(WebRoutes.QUICK_LINKS) }
+            QuickLinkButton(Modifier.weight(1f), manage, accent = true, onClick = openManage) { Ic(LucideIcons.PANEL, 15.dp, t.accent) }
+            ActionButton(Modifier.weight(1f), LucideIcons.ADD, stringResource(R.string.quick_links_add), onClick = openManage)
         }
         return
     }
-    // null stands for the Manage button, which leads the first row
-    val cells: List<ShortcutUi?> = listOf(null) + links
+    // null stands for the Manage button, which leads the first row when panel is available
+    val cells: List<ShortcutUi?> = if (panel != null) listOf(null) + links else links
     val perRow = minOf(cells.size, QUICK_LINKS_PER_ROW)
-    cells.chunked(perRow).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            row.forEach { link ->
-                if (link == null) {
-                    QuickLinkButton(Modifier.weight(1f), manage, accent = true, onClick = panel::openQuickLinks) { Ic(LucideIcons.PANEL, 15.dp, t.accent) }
-                } else {
-                    QuickLinkButton(Modifier.weight(1f), link.label, onClick = { openLink(link.url) }) {
-                        LinkGlyph(link, LifeMappColors.parseHex(link.color), 15.dp, linkFallback = true)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        cells.chunked(perRow).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { link ->
+                    if (link == null) {
+                        QuickLinkButton(Modifier.weight(1f), manage, accent = true, onClick = openManage) { Ic(LucideIcons.PANEL, 15.dp, t.accent) }
+                    } else {
+                        QuickLinkButton(Modifier.weight(1f), link.label, onClick = { openLink(link.url) }) {
+                            LinkGlyph(link, LifeMappColors.parseHex(link.color), 15.dp, linkFallback = true)
+                        }
                     }
                 }
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
